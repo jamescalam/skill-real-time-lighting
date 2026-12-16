@@ -1,0 +1,4 @@
+interface:
+  display_name: "Real-Time Lighting"
+  short_description: "Check lightmaps, reflections and lighting in motion"
+  default_prompt: "Use $real-time-lighting to diagnose lighting and reflections in this scene."
