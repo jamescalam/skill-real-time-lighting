@@ -33,11 +33,15 @@ import {createLighting, SOURCE_MODES} from './lighting.js'
 // The URL holds the state, so a deployed page can be opened straight into any mode:
 // ?sources=none|lamp0|lamp1|all&blocker=<metres>&blocked=0|1&exposure=<multiplier>&fault=0|1
 const params = new URLSearchParams(location.search)
+// Exposure is a multiplier, 2 ** EV, kept within the slider's -3 to +3 EV.
+function clampExposure(n) {
+  return n > 0 ? Math.min(Math.max(n, 2 ** -3), 2 ** 3) : 1
+}
 const state = {
   sources: SOURCE_MODES.includes(params.get('sources')) ? params.get('sources') : 'all',
   blocker: Number(params.get('blocker') ?? 0) || 0,
   blocked: params.get('blocked') !== '0',
-  exposure: Number(params.get('exposure') ?? 1) || 1,
+  exposure: clampExposure(Number(params.get('exposure') ?? 1)),
   fault: params.get('fault') === '1'
 }
 
@@ -65,14 +69,19 @@ function apply() {
   $('blockerOut').textContent = `${state.blocker.toFixed(2)} m`
   const ev = Math.log2(state.exposure)
   $('exposure').value = ev
-  $('exposureOut').textContent = `${ev >= 0 ? '+' : ''}${ev} EV`
+  $('exposureOut').textContent = `${ev >= 0 ? '+' : '−'}${Math.abs(ev).toFixed(1)} EV`
   $('fault').checked = state.fault
   $('status').textContent = state.sources === 'none'
     ? 'Every lamp is off. Anything you can still see is a leak.'
     : `Lit by: ${on.map((v, i) => v && ['warm lamp', 'red lamp'][i]).filter(Boolean).join(' and ')}.`
+}
+
+// Safari throws if the URL changes about 100 times in 30 s, so save it when a control settles, not on every step.
+function saveUrl() {
   const next = new URLSearchParams({sources: state.sources, blocker: state.blocker, blocked: state.blocked ? 1 : 0, exposure: state.exposure, fault: state.fault ? 1 : 0})
   history.replaceState(null, '', `?${next}`)
 }
+document.querySelector('.controls').addEventListener('change', saveUrl)
 
 for (const i of [0, 1]) {
   $(`lamp${i}`).addEventListener('change', (e) => {
@@ -84,13 +93,14 @@ for (const i of [0, 1]) {
 }
 $('blocked').addEventListener('change', (e) => { state.blocked = e.target.checked; apply() })
 $('blocker').addEventListener('input', (e) => { state.blocker = Number(e.target.value); apply() })
-$('exposure').addEventListener('input', (e) => { state.exposure = 2 ** Number(e.target.value); apply() })
+$('exposure').addEventListener('input', (e) => { state.exposure = clampExposure(2 ** Number(e.target.value)); apply() })
 $('fault').addEventListener('change', (e) => { state.fault = e.target.checked; apply() })
 
 const fit = () => demo.resize(canvas.clientWidth, canvas.clientHeight, devicePixelRatio)
 new ResizeObserver(fit).observe(canvas)
 fit()
 apply()
+saveUrl()
 </script>
 </body>
 </html>

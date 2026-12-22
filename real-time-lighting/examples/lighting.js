@@ -26,7 +26,7 @@ export function createLighting(canvas, {width = 640, height = 360, pixelRatio = 
   renderer.toneMapping = THREE.AgXToneMapping // saturated red rolls off instead of clipping to pink
   renderer.toneMappingExposure = 1 // a multiplier: +1 EV is 2, -1 EV is 0.5
   renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap
+  renderer.shadowMap.type = THREE.PCFShadowMap // 0.187.0 no longer has PCFSoftShadowMap: it warns and falls back to this
 
   const scene = new THREE.Scene()
   scene.background = new THREE.Color(0x000000) // no scene.environment and no ambient light: unlit stays black

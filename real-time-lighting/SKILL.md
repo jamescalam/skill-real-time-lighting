@@ -20,6 +20,7 @@ Start with MeshStandardMaterial, baked indirect lighting for static geometry and
 | `renderer.outputColorSpace` | `SRGBColorSpace` | Lighting runs in linear light; only the output is encoded |
 | `renderer.toneMapping` | `AgXToneMapping` | Saturated coloured lights roll off instead of clipping to pink or orange |
 | `renderer.toneMappingExposure` | `1`, fixed while tuning | It is a multiplier: `2 ** EV`, so +1 EV doubles and −1 EV halves |
+| `renderer.shadowMap.type` | `PCFShadowMap` | 0.187.0 no longer has `PCFSoftShadowMap`: it warns and falls back |
 | `renderer.setPixelRatio` | `Math.min(devicePixelRatio, 2)` | Above 2 costs fill rate with little visible gain |
 | Canvas size | Follow its element with a `ResizeObserver` | A fixed size is soft on phones and wrong after rotation |
 | Debug state | URL parameters, such as `?sources=none` | Anyone can open the deployed page in the failing state |
@@ -45,8 +46,10 @@ In Three.js these are the switches, all before tone mapping:
 |---|---|
 | Runtime lights | `light.intensity = 0`, or `light.visible = false` |
 | Ambient and hemisphere fill | Remove the light, or set its intensity to 0 |
-| Image-based light | `scene.environment = null`, or `material.envMapIntensity = 0` |
-| Background seen in reflections | `scene.background = new Color(0)` |
+| Image-based light | `scene.environment = null`, or `scene.environmentIntensity = 0`; `material.envMapIntensity` only scales a material's own `envMap` |
+| Background | `scene.background = new Color(0)` |
+| Fog | `scene.fog = null`; fog colour shows with every light off |
+| Unlit materials | `MeshBasicMaterial` and unlit shaders ignore lights and show full colour in the dark; use a lit material or make them emissive on a switch |
 | Baked light | `material.lightMapIntensity = 0` |
 | Emission | `material.emissiveIntensity = 0`; it glows but lights nothing else |
 | Shadows | `light.castShadow` and `mesh.castShadow`/`receiveShadow` |
@@ -58,7 +61,7 @@ Give each source one switch for its emitter, its spill, its bounce and its shado
 
 ## Get materials right before lighting them
 
-- Colour textures (base colour, emissive) use `SRGBColorSpace`; data maps (normal, roughness, metalness, AO) use `NoColorSpace`. Decoding twice washes colour out; not decoding crushes it.
+- Colour textures (base colour, emissive) use `SRGBColorSpace`; data maps (normal, roughness, metalness, AO) use `NoColorSpace`. Decoded twice, sRGB 0.5 becomes 0.04: too dark, with crushed colour. Not decoded, it stays 0.5: washed out. Decoded once, it's 0.21.
 - Keep linear albedo between about 0.04 and 0.8. Pure white or black hides exposure and bounce faults. Non-metals have metalness 0; fractional metalness is for blends, not tuning.
 - An emissive surface glows but lights nothing. Pair it with a light or a baked contribution on the same switch.
 - Lightmaps on a second UV set need `lightMap.channel = 1`; every map defaults to channel 0.
@@ -118,7 +121,7 @@ For transparent surfaces, sample transmitted color separately along a refracted 
 
 ## Fit the frame budget
 
-Measure before and after each lighting change on the slowest target, with the same camera path. In Three.js, `renderer.info.render.calls` and `.triangles` after a frame include shadow passes.
+Measure before and after each lighting change on the slowest target, with the same camera path. In Three.js, `renderer.info.render.calls` and `.triangles` include shadow passes, but reset on every `render` call, so with bloom or other passes they count only the last. Set `renderer.info.autoReset = false` and call `renderer.info.reset()` once at the start of each frame.
 
 | Cost | What to do |
 |---|---|

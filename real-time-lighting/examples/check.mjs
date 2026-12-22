@@ -12,7 +12,11 @@ const browser = await browserType.launch(browserType === chromium ? {args: ['--u
 const page = await browser.newPage({viewport: {width: 800, height: 600}})
 const errors = []
 page.on('pageerror', (e) => errors.push(e.message))
-page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
+// Every error, and every Three.js warning (such as a removed setting it falls back from). The driver's
+// "GPU stall due to ReadPixels" note comes from this check reading pixels back, so it isn't counted.
+page.on('console', (m) => {
+  if (m.type() === 'error' || (m.type() === 'warning' && m.text().includes('THREE.'))) errors.push(`${m.type()}: ${m.text()}`)
+})
 
 let failed = 0
 const check = (name, ok, detail) => {
@@ -34,12 +38,14 @@ try {
 
     // Brightest linear pixel, and where it is: the maximum, so a small leak can't hide in an average.
     const brightest = ({width, pixels}) => {
-      let max = 0, at = 0
+      // A NaN or infinite pixel is never "greater than" the max, so count those separately.
+      let max = 0, at = 0, nonFinite = 0
       for (let i = 0; i < pixels.length; i += 4) {
+        for (let c = 0; c < 3; c++) if (!Number.isFinite(pixels[i + c])) nonFinite++
         const v = Math.max(pixels[i], pixels[i + 1], pixels[i + 2])
         if (v > max) { max = v; at = i / 4 }
       }
-      return {max, px: at % width, py: Math.floor(at / width)}
+      return {max, nonFinite, px: at % width, py: Math.floor(at / width)}
     }
     const patch = ({width, pixels}, {px, py}, channel = 3, radius = 2) => {
       let sum = 0, n = 0
@@ -63,14 +69,19 @@ try {
     L.setFault(false)
     out.repaired = brightest(capture('none'))
 
-    // 3. Each lamp alone lights something, and its lens turns off with it.
+    // 3. Each lamp alone: its own lens glows, the other lens doesn't, and the floor under it is lit.
+    // The brightest pixel alone can be a lens, so the spill is checked on the floor separately.
     const a = capture('lamp0'), b = capture('lamp1'), all = capture('all')
-    out.lamp0 = brightest(a).max
-    out.lamp1 = brightest(b).max
-    const lens1 = L.toPixel(1.6, 2.4, 0), lens0 = L.toPixel(-1.6, 2.4, 0)
-    out.lens1InLamp0 = patch(a, lens1, 3, 1)
-    out.lens0InLamp1 = patch(b, lens0, 3, 1)
-    out.lens1InLamp1 = patch(b, lens1, 3, 1)
+    out.isolated = L.lamps.map((lamp, i) => {
+      const own = i === 0 ? a : b
+      const x = lamp.spec.x
+      return {
+        id: lamp.spec.id,
+        lens: patch(own, L.toPixel(x, 2.4, 0), 3, 1),
+        otherLens: patch(own, L.toPixel(-x, 2.4, 0), 3, 1),
+        floor: patch(own, L.toPixel(x * 0.6, 0, 0.8))
+      }
+    })
 
     // 4. Additivity in linear light: lamp0 + lamp1 = all, so nothing is counted twice or lost.
     // Relative to each pixel, so a faint doubled term in a dim area isn't excused by a bright lens.
@@ -117,12 +128,14 @@ try {
     return out
   })
 
-  check('all off is black', r.none.max === 0, `brightest linear ${r.none.max}`)
+  check('all off is black', r.none.max === 0 && r.none.nonFinite === 0, `brightest linear ${r.none.max}, non-finite ${r.none.nonFinite}`)
   check('planted fault is caught', r.fault.max > 0.01 && r.fault.py > r.wallLine, `brightest ${r.fault.max.toFixed(3)} at (${r.fault.px}, ${r.fault.py}), wall starts at row ${r.wallLine}`)
-  check('repair passes', r.repaired.max === 0, `brightest linear ${r.repaired.max}`)
-  check('each lamp lights alone', r.lamp0 > 0.05 && r.lamp1 > 0.05, `lamp0 ${r.lamp0.toFixed(3)}, lamp1 ${r.lamp1.toFixed(3)}`)
-  // An unlit lens still reflects the other lamp a little (its specular), so compare with its own glow.
-  check('lens and spill share a switch', r.lens1InLamp0 < 1e-3 * r.lens1InLamp1 && r.lens0InLamp1 < 1e-3 * r.lens1InLamp1 && r.lens1InLamp1 > 1, `lamp1 lens ${r.lens1InLamp1.toFixed(1)} on, ${r.lens1InLamp0.toExponential(1)} off (reflection only)`)
+  check('repair passes', r.repaired.max === 0 && r.repaired.nonFinite === 0, `brightest linear ${r.repaired.max}, non-finite ${r.repaired.nonFinite}`)
+  // An unlit lens still reflects the other lamp a little (its specular), so compare with the lit lens.
+  for (const l of r.isolated) {
+    check(`${l.id} alone: its lens and floor lit, other lens dark`, l.lens > 1 && l.floor > 0.01 && l.otherLens < 1e-3 * l.lens,
+      `lens ${l.lens.toFixed(1)}, floor ${l.floor.toFixed(3)}, other lens ${l.otherLens.toExponential(1)}`)
+  }
   check('lamp0 + lamp1 = all (linear)', r.additivity.worst <= 5e-3, `worst difference ${(r.additivity.worst * 100).toPrecision(2)}% of the pixel`)
   for (const s of r.shadow) {
     check(`shadow follows blocker at x=${s.x}`, s.blocked < 0.25 * s.open, `floor at x=${s.point.toFixed(2)}: ${s.blocked.toFixed(4)} blocked vs ${s.open.toFixed(4)} open`)
@@ -132,7 +145,7 @@ try {
   const bad = r.materials.filter((m) => !m.emissive && (m.metalness > 0 || Math.max(...m.color) > 0.8 || Math.max(...m.color) < 0.04))
   check('material albedo plausible', bad.length === 0, r.materials.filter((m) => !m.emissive).map((m) => `${m.name} ${m.color.map((c) => c.toFixed(2)).join('/')}`).join(', '))
   check('draw calls within budget', r.costAll.calls <= 12, `both lamps ${r.costAll.calls} calls, one ${r.costOne.calls}, none ${r.costNone.calls}; ${r.costAll.triangles} triangles; CPU ${r.costAll.cpuMsPerFrame.toFixed(2)} ms/frame (software GPU, not a player's)`)
-  check('no page errors', errors.length === 0, errors.join(' | ') || 'none')
+  check('no page errors or warnings', errors.length === 0, errors.join(' | ') || 'none')
   console.log(`${browserType.name()} ${await browser.version()} · ${r.renderer}`)
 } finally {
   await browser.close()
