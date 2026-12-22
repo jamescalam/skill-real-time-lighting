@@ -9,11 +9,21 @@ Start with the intended view. Identify what should be readable, what should stay
 
 ## Choose a stack for Spacesheep
 
-For a new browser scene, start with Three.js and Vite. Our tested baseline used Three.js 0.187.0 with WebGLRenderer on WebGL2. Keep a working renderer in an existing project. Treat WebGPU as a separate target until the same captures and texture uploads pass there.
+For a new browser scene, start with Three.js and Vite. The tested baseline is Three.js 0.187.0 with WebGLRenderer on WebGL2. Keep a working renderer in an existing project. Treat WebGPU as a separate target until the same captures and texture uploads pass there.
 
 Pin dependencies, set Vite’s base to `./` for a portable static build and deploy the built directory with index.html at its root. Bundle shader and asset dependencies locally. Open the deployed URL with a cold cache, inspect failed requests and confirm the actual renderer and texture formats. Compare against the local build at the same resolution.
 
 Start with MeshStandardMaterial, baked indirect lighting for static geometry and shadowed runtime lights for moving or switchable sources. Add local probes before paying for a second camera. For WebGL bloom, keep a linear HDR render target through UnrealBloomPass and finish with OutputPass. Check the frame budget on the slowest target.
+
+| Setting | Start with | Why |
+|---|---|---|
+| `renderer.outputColorSpace` | `SRGBColorSpace` | Lighting runs in linear light; only the output is encoded |
+| `renderer.toneMapping` | `AgXToneMapping` | Saturated coloured lights roll off instead of clipping to pink or orange |
+| `renderer.toneMappingExposure` | `1`, fixed while tuning | It is a multiplier: `2 ** EV`, so +1 EV doubles and −1 EV halves |
+| `renderer.setPixelRatio` | `Math.min(devicePixelRatio, 2)` | Above 2 costs fill rate with little visible gain |
+| Canvas size | Follow its element with a `ResizeObserver` | A fixed size is soft on phones and wrong after rotation |
+| Debug state | URL parameters, such as `?sources=none` | Anyone can open the deployed page in the failing state |
+| Unlit areas | No `AmbientLight`, `HemisphereLight` or `scene.environment` unless a visible source motivates it | Fill with no source hides leaks and flattens the image |
 
 ## Find the contribution
 
@@ -28,6 +38,31 @@ Lock exposure, time, animation and noise. Save linear high dynamic range (HDR) c
 | Brightness pulses in motion | Locked exposure versus automatic exposure, then temporal history off |
 
 Switch off all contributions, including environment, emission, baked data and cached lighting. In a black reference scene, the world buffer should approach zero. Mask the interface. Restore one contribution at a time. A baked source needs a separate map or a comparison bake to isolate it.
+
+In Three.js these are the switches, all before tone mapping:
+
+| Contribution | Off |
+|---|---|
+| Runtime lights | `light.intensity = 0`, or `light.visible = false` |
+| Ambient and hemisphere fill | Remove the light, or set its intensity to 0 |
+| Image-based light | `scene.environment = null`, or `material.envMapIntensity = 0` |
+| Background seen in reflections | `scene.background = new Color(0)` |
+| Baked light | `material.lightMapIntensity = 0` |
+| Emission | `material.emissiveIntensity = 0`; it glows but lights nothing else |
+| Shadows | `light.castShadow` and `mesh.castShadow`/`receiveShadow` |
+| Post effects | Render without the composer, or capture before it |
+
+Judge darkness by the brightest linear pixel, not the average: a small leak hides in a mean. Read linear light from a float render target (`type: FloatType`) with `readRenderTargetPixels`; Three.js applies exposure and tone mapping only when drawing to the screen. Then check additivity: with exposure fixed, each source captured alone should sum to the capture with all of them on. A mismatch means a contribution is counted twice, missed, or isn't tied to its switch.
+
+Give each source one switch for its emitter, its spill, its bounce and its shadow. A lamp whose lens goes dark while its pool stays lit, or the reverse, is a leak waiting to be reported.
+
+## Get materials right before lighting them
+
+- Colour textures (base colour, emissive) use `SRGBColorSpace`; data maps (normal, roughness, metalness, AO) use `NoColorSpace`. Decoding twice washes colour out; not decoding crushes it.
+- Keep linear albedo between about 0.04 and 0.8. Pure white or black hides exposure and bounce faults. Non-metals have metalness 0; fractional metalness is for blends, not tuning.
+- An emissive surface glows but lights nothing. Pair it with a light or a baked contribution on the same switch.
+- Lightmaps on a second UV set need `lightMap.channel = 1`; every map defaults to channel 0.
+- A black emissive lens still reflects other lights through its specular. Expect a trace, not zero, when a neighbour is on.
 
 ## Build light and shadow together
 
@@ -52,6 +87,8 @@ Separate static receivers from moving objects. Bake indirect light alone when ru
 
 Run a low-sample bake before committing the full budget. Inspect atlas occupancy, seams and clipped regions. Compare decoded compressed maps against a lossless reference in shadowed crops. Check texture color spaces, UV channels, material bindings, block alignment and actual uploads on each backend. Remove temporary bake nodes. Invalidate stale probes and maps when lights or geometry change.
 
+Bake each switchable source to its own map, or leave it out of the bake and light it at runtime. A lamp baked into the shared map can't be switched off, so it fails the darkness check. In Three.js, check the lightmap's colour space against how the baker wrote it (8-bit PNG is usually sRGB-encoded; HDR or EXR is linear), and calibrate `lightMapIntensity` once against a runtime light of known strength rather than by eye. Re-run the darkness and additivity checks after every rebake.
+
 ## Implement glare and exposure
 
 1. **Bloom from visible radiance.** Use the depth-tested HDR scene including bright reflections, before tone mapping and UI. For linear sRGB compute luminance Y with weights (0.2126, 0.7152, 0.0722). In other working spaces use their luminance coefficients. For threshold T and knee k between zero and T, extract a smooth excess.
@@ -66,6 +103,8 @@ Run a low-sample bake before committing the full budget. Inspect atlas occupancy
 2. **Lens flare from a visible source.** Project its center, reject points behind the camera and compare several samples across its apparent disc with scene depth in matching units. Account for reversed depth. Multiply flare strength by the visible fraction and, for a beam, its angular response toward the camera. Place optional ghosts along the line through the optical center. Fade at frame edges and clear stale visibility on cuts. A fully hidden source should lose its direct flare even when a real reflected highlight still blooms.
 3. **Exposure over time.** Meter scene luminance before glare and UI. Trim extreme histogram tails, bound the target in stops and approach it using `EV += (targetEV - EV) * (1 - exp(-dt/tau))`. Use seconds and positive time constants. Tune response to bright and dark transitions independently. Log exposure at entry, during recovery and after settling. Offer reduced glare for comfort.
 
+   Exposure as a multiplier is `2 ** EV`: positive EV brightens. Cap the highest EV, so a scene with every source off stays dark instead of being lifted into grey. Exposure scales what's lit and can't create light: doubling it brightens a lit midtone on screen while the linear capture stays the same. Read the meter from a small, downsampled target every few frames; reading the full frame back each frame stalls the GPU.
+
 ## Implement reflections and refraction
 
 Use the material's specular response for direct highlights. For reflected scenery, choose the cheapest source that preserves the required motion and visibility.
@@ -77,6 +116,21 @@ Use the material's specular response for direct highlights. For reflected scener
 
 For transparent surfaces, sample transmitted color separately along a refracted direction. Reject foreground depth leaks, attenuate by path length and blend reflection and transmission with Fresnel weighting. Use reflection alone for total internal reflection. Inspect grazing views, frame edges and occlusion with the camera moving. A reflected object may remain visible after its direct image leaves the frame.
 
+## Fit the frame budget
+
+Measure before and after each lighting change on the slowest target, with the same camera path. In Three.js, `renderer.info.render.calls` and `.triangles` after a frame include shadow passes.
+
+| Cost | What to do |
+|---|---|
+| Shadowed lights | Each spot or directional shadow redraws its casters; a point light's shadow redraws them six times. Shadow few lights; bake or fake the rest |
+| Static shadows | Set `renderer.shadowMap.autoUpdate = false` and `needsUpdate = true` only when a caster or light moves |
+| Shadow map size | Start at 1024; raise only where texel size shows, and tighten the shadow camera first |
+| Light count changes | Toggling `light.visible` or `castShadow` changes the shader's light count and compiles new programs on first use: a hitch. Prewarm with `renderer.compile` in each state, or set intensity 0 instead |
+| Resolution | Cap pixel ratio at 2; render bloom at half resolution or lower |
+| Draw calls | Merge static receivers by material; instance repeated fixtures |
+
+Time CPU and GPU separately, and frame pacing apart from both. A software renderer in headless tests measures correctness, not speed. For a hitch blamed on lighting, follow [the frame-hitch method](references/frame-hitch.md) before changing a light.
+
 ## Verify and report
 
 Compare matched crops with one variable changed. Measure linear brightness changes in a lit region and a protected control. Check clipping in the displayed image. Restore normal camera motion, adaptation and post effects. Move an object behind a blocker, pan across reflections and vary roughness. Check for flicker, doubled edges, trails and sudden cutoffs.
@@ -87,8 +141,17 @@ Record build, assets, camera path, backend and hardware. Compare frame intervals
 
 - **Changing reach to fix brightness** also changes which surfaces receive light. Hold range and exposure fixed, sweep intensity and compare a distant control.
 - **Hiding a leak by dimming the source** weakens the intended light too. Inspect the shadow pass for omitted wall edges. Restoring one missing blocker reduced a measured red increase from 4.8 to zero on an 8-bit capture.
-- **Compressing all textures alike** cost 26–67% of shadow detail in one bake. Keep PNG lightmaps as a reference. Try KTX2 on direction maps first. For BC7 on WebGPU, pad base dimensions to multiples of four, correct the UV scale and verify the upload. A misaligned map rendered black in our test.
+- **Lighting the dark with fill.** An ambient or environment term with no visible source lifts every shadow and hides leaks. Light the dark with sources the player can see.
+- **Fixing a missing light with exposure.** Exposure scales what's there. An unlit area stays unlit, and everything already lit clips first.
+- **Tying the emitter and its spill to separate switches.** The lens goes dark and the pool stays, or the reverse. Drive both from one level.
+- **Compressing all textures alike** cost 26–67% of shadow detail in one bake. Keep PNG lightmaps as a reference. Try KTX2 on direction maps first. For BC7 on WebGPU, pad base dimensions to multiples of four, correct the UV scale and verify the upload. A misaligned map rendered black in one test.
 
-## Short example
+## Runnable example
 
-[Shadowed spotlight with a removable blocker](examples/lighting.js) uses a fixed camera and exposure. Copy it into a Vite project, import `createLighting` and call it with a canvas. Set strength to zero to check for stray light, then restore 12 and remove the box to see its shadow disappear.
+[`examples/`](examples/) is one scene to practise on: a warm and a red lamp, each with a visible lens and its spill on one switch, a movable blocker and nothing else lighting the scene. Run `npm install && npm run dev` there. The URL holds the state (`?sources=none|lamp0|lamp1|all&blocker=0.4&exposure=2&fault=1`), so a reviewer opens exactly what you saw.
+
+- [`examples/lighting.js`](examples/lighting.js) builds it: `setLamp(i, on)`, `setSources(mode)`, `setBlocker(x)`, `setBlocked(bool)`, `setExposure(n)`, `setFault(bool)` and `captureLinear()`.
+- `setFault(true)` plants a leak: red light stays on the wall with every lamp off. Find it with the darkness check, then switch it off.
+- [`examples/check.mjs`](examples/check.mjs) (`npm run check`) checks it headless: all off is black; the fault is caught on the wall and passes after repair; lamp0 + lamp1 equals all in linear light; each lens goes off with its lamp; the shadow follows the blocker; doubling exposure changes the screen but not linear light; albedo is plausible; and draw calls fit a budget. Copy these checks into a real scene.
+
+For a full scene with emergency fixtures, a torch and measured shadows, see [the station example](references/station-example.md).

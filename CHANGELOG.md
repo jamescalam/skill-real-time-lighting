@@ -11,15 +11,15 @@ and this skill adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 ### Changed
 
-- General-purpose across engines: start from the intended view, reproduce on a fixed pose, and find each contribution with a symptom table.
-- The station-specific dark-scene, worked-example and frame-hitch sections are condensed into the general steps and a list of mistakes to avoid.
+- General-purpose across engines: start from the intended view, reproduce on a fixed pose, and find each contribution with a symptom table and the Three.js switch for each.
+- The dark-scene steps, red emergency fixtures and frame-hitch method move to `references/`, linked from the skill.
 
 ### Added
 
-- Choosing a stack for Spacesheep: pinned Three.js and Vite, a portable static build, and checks on the deployed renderer.
-- Building light and shadow, glare and exposure: a finite-range spot approximation, shadow bias, soft-knee bloom, occluded lens flare and exposure adaptation.
-- Implementing reflections and refraction: probes, screen-space, planar and traced reflections, and transmission with Fresnel.
-- `examples/lighting.js`: a Three.js spotlight with a removable shadow caster.
+- Spacesheep defaults for Three.js and Vite: colour space, AgX tone mapping, exposure as `2 ** EV`, pixel ratio, resizing and URL debug state.
+- Source isolation checked in linear light: brightest pixel when all sources are off, additivity, one switch per emitter and spill; plus materials, bake and exposure pitfalls.
+- A frame-budget section: shadowed light count, static shadow updates, shader recompiles when lights toggle, resolution and draw calls.
+- `examples/`: a runnable two-lamp scene with a movable blocker and a planted leak, and a headless check of darkness, additivity, shadow, exposure and cost.
 
 ## [1.1.0] - 2026-12-22
 

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Two-lamp lighting check</title>
+<style>
+  body { margin: 0; background: #111; color: #eee; font: 15px/1.4 system-ui, sans-serif; }
+  .view { position: sticky; top: 0; background: #000; }
+  canvas { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: 60vh; }
+  .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; padding: 10px; }
+  label { display: flex; gap: 6px; align-items: center; min-height: 32px; }
+  label.wide { grid-column: 1 / -1; }
+  input[type=range] { flex: 1; min-width: 0; }
+  output { min-width: 3.5em; text-align: right; font-variant-numeric: tabular-nums; }
+  #status { padding: 0 10px 12px; color: #aaa; }
+</style>
+</head>
+<body>
+<div class="view"><canvas id="scene"></canvas></div>
+<div class="controls">
+  <label><input type="checkbox" id="lamp0"> Warm lamp</label>
+  <label><input type="checkbox" id="lamp1"> Red lamp</label>
+  <label><input type="checkbox" id="blocked"> Blocker</label>
+  <label class="wide">Move <input type="range" id="blocker" min="-1.5" max="1.5" step="0.05"> <output id="blockerOut"></output></label>
+  <label class="wide">Exposure <input type="range" id="exposure" min="-3" max="3" step="0.5"> <output id="exposureOut"></output></label>
+  <label><input type="checkbox" id="fault"> Planted fault</label>
+</div>
+<p id="status"></p>
+<script type="module">
+import {createLighting, SOURCE_MODES} from './lighting.js'
+
+// The URL holds the state, so a deployed page can be opened straight into any mode:
+// ?sources=none|lamp0|lamp1|all&blocker=<metres>&blocked=0|1&exposure=<multiplier>&fault=0|1
+const params = new URLSearchParams(location.search)
+const state = {
+  sources: SOURCE_MODES.includes(params.get('sources')) ? params.get('sources') : 'all',
+  blocker: Number(params.get('blocker') ?? 0) || 0,
+  blocked: params.get('blocked') !== '0',
+  exposure: Number(params.get('exposure') ?? 1) || 1,
+  fault: params.get('fault') === '1'
+}
+
+const canvas = document.getElementById('scene')
+const demo = createLighting(canvas)
+window.lighting = demo // for headless checks and the console
+
+const $ = (id) => document.getElementById(id)
+const lampsOn = () => [0, 1].map((i) => state.sources === 'all' || state.sources === `lamp${i}`)
+function sourcesFrom(on) {
+  return on[0] && on[1] ? 'all' : on[0] ? 'lamp0' : on[1] ? 'lamp1' : 'none'
+}
+
+function apply() {
+  demo.setSources(state.sources)
+  demo.setBlocker(state.blocker)
+  demo.setBlocked(state.blocked)
+  demo.setExposure(state.exposure)
+  demo.setFault(state.fault)
+  const on = lampsOn()
+  $('lamp0').checked = on[0]
+  $('lamp1').checked = on[1]
+  $('blocked').checked = state.blocked
+  $('blocker').value = state.blocker
+  $('blockerOut').textContent = `${state.blocker.toFixed(2)} m`
+  const ev = Math.log2(state.exposure)
+  $('exposure').value = ev
+  $('exposureOut').textContent = `${ev >= 0 ? '+' : ''}${ev} EV`
+  $('fault').checked = state.fault
+  $('status').textContent = state.sources === 'none'
+    ? 'Every lamp is off. Anything you can still see is a leak.'
+    : `Lit by: ${on.map((v, i) => v && ['warm lamp', 'red lamp'][i]).filter(Boolean).join(' and ')}.`
+  const next = new URLSearchParams({sources: state.sources, blocker: state.blocker, blocked: state.blocked ? 1 : 0, exposure: state.exposure, fault: state.fault ? 1 : 0})
+  history.replaceState(null, '', `?${next}`)
+}
+
+for (const i of [0, 1]) {
+  $(`lamp${i}`).addEventListener('change', (e) => {
+    const on = lampsOn()
+    on[i] = e.target.checked
+    state.sources = sourcesFrom(on)
+    apply()
+  })
+}
+$('blocked').addEventListener('change', (e) => { state.blocked = e.target.checked; apply() })
+$('blocker').addEventListener('input', (e) => { state.blocker = Number(e.target.value); apply() })
+$('exposure').addEventListener('input', (e) => { state.exposure = 2 ** Number(e.target.value); apply() })
+$('fault').addEventListener('change', (e) => { state.fault = e.target.checked; apply() })
+
+const fit = () => demo.resize(canvas.clientWidth, canvas.clientHeight, devicePixelRatio)
+new ResizeObserver(fit).observe(canvas)
+fit()
+apply()
+</script>
+</body>
+</html>

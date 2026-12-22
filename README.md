@@ -8,16 +8,30 @@ An agent skill for implementing, tuning and diagnosing real-time 3D lighting in 
 
 | Section | What an agent does |
 |---|---|
-| Choose a stack for Spacesheep | Starts browser scenes on pinned Three.js and Vite, deploys a portable build, checks the live renderer and formats |
-| Find the contribution | Locks exposure and noise, switches every source off, restores one at a time; a symptom table says what to compare first |
+| Choose a stack for Spacesheep | Starts browser scenes on pinned Three.js and Vite, deploys a portable build, checks the live renderer; default colour space, tone mapping, exposure as `2 ** EV`, pixel ratio, resizing and URL debug state |
+| Find the contribution | Switches every source off and judges the brightest linear pixel; checks that sources add up; names each Three.js switch |
+| Get materials right | Colour spaces per map, plausible albedo, emissive that lights nothing, lightmap UV channel |
 | Build light and shadow together | Picks light types, matches emitters to their light, gives a finite-range spot formula, tunes shadow bias and texel density |
 | Bake and export indirect light | Separates static from moving, checks lightmap UVs and probes, runs a low-sample bake, compares compressed maps with lossless ones |
-| Implement glare and exposure | Soft-knee bloom from HDR, lens flare that respects occlusion, exposure that adapts over time |
+| Implement glare and exposure | Soft-knee bloom from HDR, lens flare that respects occlusion, exposure that adapts over time and can't light the dark |
+| Fit the frame budget | Shadowed light count, static shadow updates, recompiles when lights toggle, resolution, draw calls |
 | Implement reflections and refraction | Chooses between probes, screen-space, planar and traced reflections; handles transmission and Fresnel |
 | Verify and report | Compares matched crops, times frames and GPU passes separately, reports cost, tradeoffs and what wasn't tested |
 | Mistakes to avoid | Changing reach to fix brightness, dimming a source to hide a leak, compressing every texture alike |
 
-A runnable example, [`examples/lighting.js`](real-time-lighting/examples/lighting.js), is a Three.js spotlight with a removable shadow caster, for checking stray light and shadows.
+## Try the example
+
+[`real-time-lighting/examples/`](real-time-lighting/examples/) is a two-lamp Three.js scene with a movable blocker and a leak you can plant, plus a headless check. It needs Node 20.11 or later:
+
+```bash
+cd real-time-lighting/examples
+npm install
+npm run dev                             # open the printed URL; try ?sources=none&fault=1
+npx playwright-core install chromium    # once, for the check
+npm run check                           # darkness, additivity, shadow, exposure, cost
+```
+
+Two references hold worked detail: [a dark station with emergency fixtures](real-time-lighting/references/station-example.md) and [investigating a frame hitch](real-time-lighting/references/frame-hitch.md).
 
 ## Install
 
