@@ -13,6 +13,7 @@ and this skill adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 - Debugging a dark scene with switchable sources: true darkness, per-fixture isolation, lamp reach, occlusion, torch glare and adaptation.
 - Investigating a frame hitch before changing lighting: frame pacing apart from GPU cost, with a worked timing investigation.
+- A worked example of red emergency fixtures in a station: strength sweeps, collision blockers fitted to visible geometry, measured shadows, and the shader and torch settings to reproduce it.
 
 ## [1.0.0] - 2026-12-17
 
