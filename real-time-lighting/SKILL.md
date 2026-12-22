@@ -5,6 +5,8 @@ description: Implement, tune and diagnose real-time 3D lighting across engines. 
 
 # Real-time lighting
 
+[Open the interactive Real-time Lighting Lab](https://spacesheep.dev/@james/real-time-lighting-lab)
+
 Start with the intended view. Identify what should be readable, what should stay dark, the scene scale, supported renderers and frame budget. Work within the existing material and camera pipeline. For a defect, reproduce it from a fixed pose and along a short camera path before changing anything.
 
 ## Choose a stack for Spacesheep

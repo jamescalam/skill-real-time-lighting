@@ -7,6 +7,12 @@ and this skill adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-23
+
+### Added
+
+- A link to the interactive Real-time Lighting Lab at the top of the skill.
+
 ## [1.2.0] - 2026-12-22
 
 ### Changed
@@ -39,7 +45,8 @@ and this skill adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 - Per-lamp variety from a hash of each lamp's own name, and halos off before blaming the bake.
 - Export checks: material names against the last GLB, no bake-only nodes, PNG lightmaps, 4×4-aligned KTX2 direction maps.
 
-[unreleased]: https://github.com/jamescalam/skill-real-time-lighting/compare/v1.2.0...HEAD
+[unreleased]: https://github.com/jamescalam/skill-real-time-lighting/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/jamescalam/skill-real-time-lighting/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/jamescalam/skill-real-time-lighting/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/jamescalam/skill-real-time-lighting/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/jamescalam/skill-real-time-lighting/releases/tag/v1.0.0
