@@ -1,6 +1,6 @@
 # Real-time lighting
 
-An agent skill for lighting and debugging real-time 3D scenes: baked lightmaps, dynamic lights, emissive materials, probes and reflections. Use it for flat lighting, seams, light leaks, glassy water, unstable highlights, or checking a bake before it ships.
+An agent skill for implementing, tuning and diagnosing real-time 3D lighting in any engine: direct and indirect light, shadows, lightmaps, exposure, bloom, lens flare, reflections and refraction. Use it for leaks, seams, shimmer, pulsing exposure, glare that survives occlusion, or a frame budget that lighting has to fit.
 
 [Read the skill](real-time-lighting/SKILL.md)
 
@@ -8,10 +8,16 @@ An agent skill for lighting and debugging real-time 3D scenes: baked lightmaps, 
 
 | Section | What an agent does |
 |---|---|
-| Trace the light | Splits base, direct, indirect and specular; matches fixtures to their spill; finds seams, leaks and probe jumps |
-| Separate reflection problems | Freezes motion, compares reflection with source, checks sample footprint and shimmer on water |
-| Verify the result | Records scene, bake and runtime versions together; compares backends; times passes separately |
-| Check the bake before export | Previews at 64 samples, joins by atlas, checks margins, names, materials and texture formats |
+| Choose a stack for Spacesheep | Starts browser scenes on pinned Three.js and Vite, deploys a portable build, checks the live renderer and formats |
+| Find the contribution | Locks exposure and noise, switches every source off, restores one at a time; a symptom table says what to compare first |
+| Build light and shadow together | Picks light types, matches emitters to their light, gives a finite-range spot formula, tunes shadow bias and texel density |
+| Bake and export indirect light | Separates static from moving, checks lightmap UVs and probes, runs a low-sample bake, compares compressed maps with lossless ones |
+| Implement glare and exposure | Soft-knee bloom from HDR, lens flare that respects occlusion, exposure that adapts over time |
+| Implement reflections and refraction | Chooses between probes, screen-space, planar and traced reflections; handles transmission and Fresnel |
+| Verify and report | Compares matched crops, times frames and GPU passes separately, reports cost, tradeoffs and what wasn't tested |
+| Mistakes to avoid | Changing reach to fix brightness, dimming a source to hide a leak, compressing every texture alike |
+
+A runnable example, [`examples/lighting.js`](real-time-lighting/examples/lighting.js), is a Three.js spotlight with a removable shadow caster, for checking stray light and shadows.
 
 ## Install
 

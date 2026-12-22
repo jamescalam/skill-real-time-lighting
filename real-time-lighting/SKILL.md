@@ -1,102 +1,94 @@
 ---
 name: real-time-lighting
-description: Light and debug real-time 3D scenes with baked lightmaps, dynamic lights, emissive materials, probes and reflections. Use for flat lighting, seams, light leaks, glassy water or unstable highlights.
+description: Implement, tune and diagnose real-time 3D lighting across engines. Use for direct and indirect light, shadows, lightmaps, exposure, HDR glare, bloom, lens flare, material highlights, reflections, refraction, leaks, shimmer and GPU costs.
 ---
+
 # Real-time lighting
 
-Choose a player view and identify the surface that should draw attention. Compare a close view, a grazing angle and the ordinary gameplay distance. Hold the camera, exposure and tone mapping fixed while isolating a change.
+Start with the intended view. Identify what should be readable, what should stay dark, the scene scale, supported renderers and frame budget. Work within the existing material and camera pipeline. For a defect, reproduce it from a fixed pose and along a short camera path before changing anything.
 
-## Trace the light
+## Choose a stack for Spacesheep
 
-- Inspect base color, direct light, indirect light and specular response separately. Check that color textures decode once and data maps use the expected linear values. Verify the lightmap's encoding and intensity before compensating with exposure.
-- Match each visible fixture to its effect on nearby surfaces. An emissive lamp may look bright without lighting a wall. Bake static spill or use a bounded dynamic light for moving sources. Avoid counting the same contribution twice.
-- For seams or leaks, inspect the lightmap UV channel, overlap, texel density, padding at lower mip levels and thin occluders. Test a small bake first. Check where props meet the floor and where moving objects cross baked shadows.
-- Compare probes on both sides of a doorway. If highlights jump, inspect influence volumes and blending. Check whether the reflected environment belongs to the correct room.
+For a new browser scene, start with Three.js and Vite. Our tested baseline used Three.js 0.187.0 with WebGLRenderer on WebGL2. Keep a working renderer in an existing project. Treat WebGPU as a separate target until the same captures and texture uploads pass there.
 
-## Separate reflection problems
+Pin dependencies, set Vite’s base to `./` for a portable static build and deploy the built directory with index.html at its root. Bundle shader and asset dependencies locally. Open the deployed URL with a cold cache, inspect failed requests and confirm the actual renderer and texture formats. Compare against the local build at the same resolution.
 
-Freeze camera motion and grain. Compare the reflected object with its source. A displaced edge suggests projection or clipping. A sharp readable reflection on a rough surface suggests checking which lookup actually supplies the reflected color.
+Start with MeshStandardMaterial, baked indirect lighting for static geometry and shadowed runtime lights for moving or switchable sources. Add local probes before paying for a second camera. For WebGL bloom, keep a linear HDR render target through UnrealBloomPass and finish with OutputPass. Check the frame budget on the slowest target.
 
-For planar water, material roughness may leave a custom reflection sample unchanged. Inspect the sample footprint, normal distortion and distance falloff. Try redistributing existing sample weights before adding taps. Keep the shoreline fixed. Inspect thin highlights for doubled edges and shimmer.
+## Find the contribution
 
-Use a fixed seed and simulation steps for drip comparisons. Follow an impact through expansion and fade. Check the reflection cutoff at grazing angles and verify that the platform edge stays still. Restore grain, exposure adaptation and normal camera motion for the final pass.
+Lock exposure, time, animation and noise. Save linear high dynamic range (HDR) color and the displayed frame. Disable post effects and inspect individual passes.
 
-## Verify the result
+| Symptom | First comparison |
+|---|---|
+| Bright patch behind a wall | Direct light alone, then indirect light and probes separately |
+| Glow survives occlusion | HDR source pixels versus flare overlay and bloom input |
+| Highlight slides as the camera moves | Direct specular versus reflected scene color |
+| Dark seams appear at distance | Lightmap base level versus lower mip levels |
+| Brightness pulses in motion | Locked exposure versus automatic exposure, then temporal history off |
 
-Record the scene, lightmaps, probes and runtime versions together. A rebake can change the image without changing the script bundle. Compare matched captures across supported backends. Count reflection and shadow passes and measure frame time separately. Report any camera, motion interval or backend left untested.
+Switch off all contributions, including environment, emission, baked data and cached lighting. In a black reference scene, the world buffer should approach zero. Mask the interface. Restore one contribution at a time. A baked source needs a separate map or a comparison bake to isolate it.
 
-## Check the bake before export
+## Build light and shadow together
 
-Reserve the GPU separately from performance runs. Check available memory, peak use and disk space for both sets of maps. A station bake needed roughly 14 GB of RAM. If GPU utilization stays low while the CPU processes many small objects, try joining a disposable copy of the static receivers by atlas. Preserve material slots, transforms, UVs and runtime identifiers. Compare coverage and padding after packing. In Blender, FRACTION gave a predictable margin where SCALED left one atlas at 20% occupancy.
+Use a directional light for distant illumination, a point or spot for a compact source and an area light for broad highlights or soft shadows. Match the visible emitter to its lighting proxy. Check whether emissive materials contribute through baking or dynamic global illumination before adding a proxy. Count each path once.
 
-Render a cheap comparison first (for example, 64 samples per pixel). Save matched gameplay poses and close crops, measure clipped pixels in each crop and confirm a pool still illuminates the wall. Disable runtime halos first. If a streak remains, isolate the baked source from bloom, fog and reflections. In one station test scaling both spot power and cone angle to 60% on just two lamps reduced local pink clipping by 63–79%. The wide shot barely changed for one lamp. Recheck in the game with halos on.
-
-Hash each fixture's own stable name independently for repeatable size and strength variation. Check neighbouring lamps and shuffled load order. Compare exported material names and texture bindings against the prior GLB. A renamed material can defeat fixture merging or glow. Remove temporary bake nodes before export.
-
-Compare decoded shadow detail against a lossless reference. In the station, compression lost 26–67% in dark areas, so lightmaps stayed PNG and only direction maps used KTX2. For BC7 on WebGPU align base dimensions to 4×4 blocks (a size that isn't a multiple of 4 rendered black), preserve UV mapping and test the actual transcode and upload. Check dark areas, seams and direction response on every target backend.
-
-## Debug a dark scene with switchable sources
-
-1. **Establish darkness.** In a scene intended to go black, switch off every in-world source. Mask the HUD and compare the world image at fixed exposure and again after adaptation settles. Trace residual light to environment maps, ambient terms, baked spill, emissive surfaces, reflection passes or a post-process floor. Remove unmotivated fill. Check the far wall with the torch aimed away before increasing contrast.
-2. **Isolate each fixture.** Drive the visible emitter, light pool, bounce and highlights from one position, colour and level. For flicker, verify the fixture has its own controllable bake contribution. Dimming the mesh alone leaves a bright pool. Toggle each lamp individually and verify all contributions disappear together. Repeat with fixtures combined.
-3. **Choose useful reach.** Compare half, baseline and double strength from identical viewpoints with the torch off and exposure locked. Include a near wall, a floor route and a gap between fixtures. In one underground platform scene, 1.5 lost the floor, 3 kept the route readable with dark gaps, and 6 lit much of the near wall. The team chose 3. Calibrate anew for different units and materials.
-4. **Test occlusion on both sides.** Compare the same view with a caster enabled and disabled. Check poster edges, benches, gates, bins, train cars and recessed doors. For a leak, inspect the emitter's position relative to the wall, shadow bias, thin geometry and whether baked or custom lighting bypasses visibility. Walk past each edge, then stop. A computed shadow can be too faint to see. Report visual and numeric checks separately.
-5. **Aim the torch.** Isolate white and red modes, sweep across the end wall and point away. Check cone direction, cutoff, obstacles and the view looking back into the beam. Tune glare independently of surface illumination. One scene used white 16× and red 8× beam gain at range. Test switching modes with individual rendered frame IDs and matching RGB samples so a clipped transition cannot be mistaken for steady output.
-6. **Restore adaptation.** Replay the same path with normal exposure, grain and motion. Record actual exposure alongside each image. Inspect entry, transition and settled frames for pumping or flicker. For water, compare submerged edges against dry geometry to isolate refraction from reflections. Repeat with each source off. Verify the release build starts at the chosen strength without test overrides.
-
-## Worked example — red emergency fixtures in a metre-scale station
-
-Start with a fixed camera near a fixture and another looking down the platform. Disable the torch, lock exposure at 1.0 and hold tone mapping constant. Capture all lights off, red only and normal fixtures with red disabled and enabled. Keep the glowing lens outside measurement regions.
-
-**Set the scale.** Start large fixtures at 3 and small ones at 35% (1.05). Keep reach at 6 m. Sweep 1.5, 3 and 6 without changing reach. If the floor disappears, increase strength. If gaps disappear, check overlapping pools and reduce reach before dimming every lamp. If only the near wall clips, check source offset and near-field attenuation. Repeat after restoring automatic exposure.
-
-**Fit collision blockers to visible geometry.** Split meshes containing several objects into separate boxes per object. A single box around a whole train closes the gap between cars. Include the concrete doorway returns and bench seats. Check the per-cell blocker capacity for dropped boxes. Test a point behind the corner and a control point in the passage. A soft transmission model can leave a trace through solid material. Use a hard visibility test where zero transmission is required.
-
-**Measure the fix.** On matched 8-bit captures, subtract mean red with the lamp off from mean red with it on in the same surface mask. Compare shadowed floor with open floor at equal lamp distance. These are display values for visual comparison, not linear light measurements.
-
-| Region at strength 3 | Added red before → after | Interpretation |
-|---|---|---|
-| Poster around corner | 4.8 → 0.0 | Door frame stopped visible spill |
-| Floor under seat | 9.4 → 1.3 | Seat casts a shadow |
-| Second bench after fix | 3.9 under vs 16.2 open | Shadow survives at gameplay strength |
-
-For marginal shadows, toggle only the blocker on, off, on, off. At strength 3 the gate floor measured 0.2 versus 1.9 out of 255. A measurable difference was barely visible. Stress-test at 6, then judge the chosen 3 at normal size. Walk across the boundary and inspect consecutive frames for abrupt steps or disappearing blockers.
-
-**Tune torch range against legibility.** Compare white at 8×, 12× and 16× on the distant floor, then inspect tile joints at 0.3 m, small print at 2.7 m and a second sign at 6.8 m. An early fade passed automated checks while washing out the middle-distance sign. If distant contrast is good but lettering disappears, reduce the middle of the gain curve and retest while approaching and retreating. Check lens flare separately.
-
-### Reproduce the shader and torch settings
-
-Use metres and scene-relative intensities. For each nearby lamp, place the source 0.12 m out from its lens. Let d be distance to the shaded point, depth its signed displacement along the fixture's outward normal, N the surface normal and L the unit direction toward the light. Guard zero distance. Add this diffuse approximation through the material's emission path to avoid adding scene lights.
+Prefer native attenuation and physically based shading. For a custom finite-range spot, use this scene-relative irradiance approximation. Let L point from surface to source, A point down the beam and N be the surface normal, all normalized in the same space. Use positive range R and softening radius r in scene units. Guard zero distance before normalizing.
 
 ```text
-window = max(1 - (d / 6)^4, 0)
-side = smoothstep(-1, 0.6, depth / d)
-front = smoothstep(-0.8, -0.5, depth)
-E = weight * max(dot(N,L), 0) * side * front * window^2 / (d^2 + 0.04)
-T = product(exp(-4 * segmentLengthInsideBox / shortestBoxSide))
-spill = albedo * (1 - metalness) * RGB(1, 0.04, 0.02) * 3 * sum(E * T)
+window = max(0, 1 - (distance / R)^4)^2
+cone = smoothstep(cos(outerHalfAngle), cos(innerHalfAngle), dot(A, -L))
+E = intensityRGB * visibility * cone * window * max(dot(N,L), 0)
+    / (distance^2 + r^2)
 ```
 
-Use weights 1 and 0.35. Set front to 1 for a hanging fixture with no backing wall. The squared window softens the cutoff. The denominator limits near-field brightness. Compute T per lamp across intersecting boxes, starting at 1. Crossing one shortest-side thickness transmits about 1.8%.
+Use a smaller inner angle than outer. Set cone to one for an omnidirectional source. For Lambertian diffuse multiply E by linear diffuse reflectance divided by π. If the engine already applies the cosine or falloff, omit the duplicate factor. Check near clipping, midrange detail and far reach separately. Double intensity at fixed range before adjusting reach.
 
-Check the exported collision nodes (here named with a `col_` prefix). Missing nodes silently lose shadows. Inset train, bin, gate and vending boxes 8% per side to reduce self-shadowing. Use a thin seat slab for benches. Pack nearby lights and blockers in a float texture, one row per 3 m of station length, up to six of each per row in this layout. Count overflow and inspect cell transitions.
+For opaque blockers, compare receiver depth in light space with the nearest caster depth. Tighten the shadow frustum, start with small slope-aware bias and increase only until self-shadow speckles clear. If contact shadows detach, reduce bias or improve texel density. Filter neighboring comparison results for softer edges. Preserve gaps in proxy geometry and test moving casters across shadow boundaries. Check light and blocker list capacity under load.
 
-**Local beam.** Aim 6° down with 40 m range, 0.36 rad half-angle, penumbra 0.15 and inverse distance raised to 1.6. Use nearest forward collision distance D, also testing ±11° for hits within 5 m. Set intensity to 90 × gain × limiter.
+## Bake and export indirect light
 
-| Mode | Colour | Gain | Limiter |
-|---|---|---|---|
-| White | #dfe9ff | 1 + 15 × smoothstep(2.5, 12, D) | clamp((D/2)^1.6, 0.08, 1), scaled by 0.5 below 0.5 m, easing to full by 1 m |
-| Red | #ff1a08 | 1 + 7 × smoothstep(1.5, 5, D) | 1 |
+Separate static receivers from moving objects. Bake indirect light alone when runtime lights supply direct illumination. Give static surfaces non-overlapping lightmap UVs with padding that survives mip reduction. Use irradiance probes for moving receivers and sample both sides of thin partitions to detect leakage.
 
-After switching white off, multiply exposure by `1 - 0.8 * (1 - t/60)^2` with elapsed seconds t clamped to [0,60]. Red induces no such loss.
+Run a low-sample bake before committing the full budget. Inspect atlas occupancy, seams and clipped regions. Compare decoded compressed maps against a lossless reference in shadowed crops. Check texture color spaces, UV channels, material bindings, block alignment and actual uploads on each backend. Remove temporary bake nodes. Invalidate stale probes and maps when lights or geometry change.
 
-**Glare and bloom.** For a remote torch sprite let c be the cosine between its beam and direction to the viewer. Use `f = clamp((c - 0.2)/0.75, 0, 1)`, brightness `0.03 + 0.12 * max(c + 0.2, 0)/1.2 + 2.2 * f^2` and radius `0.18 + 0.01 * viewerDistance`. Start bloom at strength 0.55, radius 0.32 and threshold 0.68, half resolution on Ultra and quarter otherwise. Check off-axis and head-on views before increasing bloom.
+## Implement glare and exposure
 
-## Investigate a frame hitch before changing lighting
+1. **Bloom from visible radiance.** Use the depth-tested HDR scene including bright reflections, before tone mapping and UI. For linear sRGB compute luminance Y with weights (0.2126, 0.7152, 0.0722). In other working spaces use their luminance coefficients. For threshold T and knee k between zero and T, extract a smooth excess.
 
-- Measure elapsed time between frame callback starts with a monotonic clock sampled on entry. Save unrounded values, frame IDs, camera pose, exposure, pass labels and draw counts. Exclude the first callback without a previous start. A browser animation timestamp can show a long gap then an implausibly short one. One apparent 32 ms gap measured 19.8 ms directly.
-- Measure GPU drawing separately with valid GPU timer queries. Match delayed results to their originating frames and reject disjoint samples. A doubled GPU time during a stationary hold alone cannot establish a missed frame. Exclude settling after repositioning.
-- Shift the walk start to separate location from elapsed time. Hold position and vary pitch independently. In seven diagnostic walks, 83 of 116 frames over 16.7 ms clustered near an escalator. Draw and triangle counts stayed flat. Check pixel coverage, shadows and extra passes before blaming clocks. A periodic exposure read cannot explain sustained slow frames between reads. Clock samples refreshed more slowly than a burst cannot establish its cause.
-- If entry times were lost, reconstruct intervals from distance divided by speed only for constant motion driven by the same unclamped clock, without interpolation, collisions or pauses. Validate against a trace before using estimates. In this example 735 intervals agreed within 0.2 ms. Flag threshold ambiguity and discard timestamp-only counts for stationary holds.
-- Compare nearby normal frames in a browser trace. Separate main-thread work, garbage collection, GPU drawing and presentation. One hitch around five seconds included memory cleanup. Other hitches had different causes or remained unexplained. Check for software presentation in headless tests before extrapolating to players. Never subtract an assumed copy cost.
-- Keep traced diagnostics separate from scored runs. Repeat the same build to measure noise, alternate matched builds and retain the original limits. A 0.5 ms change inside ±0.64 ms uncertainty left the comparison inconclusive.
+   ```text
+   q = clamp(Y - T + k, 0, 2*k)
+   excess = max(Y - T, q*q / (4*k))
+   bright = rgb * excess / max(Y, epsilon)
+   ```
+
+   Use positive k or take max(Y - T, 0) for a hard cutoff. Express T and k in the same exposure space as the input. Downsample with normalized filters, blur at several scales and upsample with weights summing to one. Combine a controlled fraction with HDR color before tone mapping once. Start at half resolution. Tune spread separately from gain. A broad, faint blur can simulate veiling glare.
+2. **Lens flare from a visible source.** Project its center, reject points behind the camera and compare several samples across its apparent disc with scene depth in matching units. Account for reversed depth. Multiply flare strength by the visible fraction and, for a beam, its angular response toward the camera. Place optional ghosts along the line through the optical center. Fade at frame edges and clear stale visibility on cuts. A fully hidden source should lose its direct flare even when a real reflected highlight still blooms.
+3. **Exposure over time.** Meter scene luminance before glare and UI. Trim extreme histogram tails, bound the target in stops and approach it using `EV += (targetEV - EV) * (1 - exp(-dt/tau))`. Use seconds and positive time constants. Tune response to bright and dark transitions independently. Log exposure at entry, during recovery and after settling. Offer reduced glare for comfort.
+
+## Implement reflections and refraction
+
+Use the material's specular response for direct highlights. For reflected scenery, choose the cheapest source that preserves the required motion and visibility.
+
+- **Local probes** provide a stable baseline. Capture linear HDR surroundings without the receiver, prefilter cubemap levels by roughness and sample along `reflect(-V,N)`, where V points toward the camera. Apply the engine's specular BRDF integration once. For interiors intersect the reflected ray with the probe box and sample from capture center toward that hit. Blend overlapping probes within compatible spaces.
+- **Screen-space reflections** add moving detail. Offset the ray origin from the surface, march in view space, project each step and compare with linearized scene depth. Refine a depth crossing and reject excessive thickness, backfaces and off-screen samples. Sample scene color before reflection composition. Fade confidence near edges and on uncertain hits. Blend with the probe using `mix(probe, hit, confidence)`. Reject reprojected history where depth or normals change.
+- **Planar reflections** suit a flat mirror or water surface. Mirror the camera across the plane, correct winding, clip geometry on the wrong side and exclude the reflector to prevent recursion. Project the capture onto the surface. For custom materials filter the capture by roughness explicitly. Bound normal distortion at silhouettes. Reduce capture resolution or update rate only after checking motion.
+- **Traced reflections** can include off-screen moving geometry. Limit ray count and bounce depth, denoise with motion-aware history and provide a probe fallback for unsupported hardware.
+
+For transparent surfaces, sample transmitted color separately along a refracted direction. Reject foreground depth leaks, attenuate by path length and blend reflection and transmission with Fresnel weighting. Use reflection alone for total internal reflection. Inspect grazing views, frame edges and occlusion with the camera moving. A reflected object may remain visible after its direct image leaves the frame.
+
+## Verify and report
+
+Compare matched crops with one variable changed. Measure linear brightness changes in a lit region and a protected control. Check clipping in the displayed image. Restore normal camera motion, adaptation and post effects. Move an object behind a blocker, pan across reflections and vary roughness. Check for flicker, doubled edges, trails and sudden cutoffs.
+
+Record build, assets, camera path, backend and hardware. Compare frame intervals and per-pass GPU timings separately. Match samples by rendered frame ID, distinguish missed presents from simulation stalls and repeat runs without profiling overhead. Report the visible result, cost, tradeoffs and untested cases.
+
+## Mistakes to avoid
+
+- **Changing reach to fix brightness** also changes which surfaces receive light. Hold range and exposure fixed, sweep intensity and compare a distant control.
+- **Hiding a leak by dimming the source** weakens the intended light too. Inspect the shadow pass for omitted wall edges. Restoring one missing blocker reduced a measured red increase from 4.8 to zero on an 8-bit capture.
+- **Compressing all textures alike** cost 26–67% of shadow detail in one bake. Keep PNG lightmaps as a reference. Try KTX2 on direction maps first. For BC7 on WebGPU, pad base dimensions to multiples of four, correct the UV scale and verify the upload. A misaligned map rendered black in our test.
+
+## Short example
+
+[Shadowed spotlight with a removable blocker](examples/lighting.js) uses a fixed camera and exposure. Copy it into a Vite project, import `createLighting` and call it with a canvas. Set strength to zero to check for stray light, then restore 12 and remove the box to see its shadow disappear.
