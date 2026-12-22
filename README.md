@@ -21,7 +21,7 @@ An agent skill for implementing, tuning and diagnosing real-time 3D lighting in 
 
 ## Try the example
 
-[`real-time-lighting/examples/`](real-time-lighting/examples/) is a two-lamp Three.js scene with a movable blocker and a leak you can plant, plus a headless check. It needs Node 20.19 or later (22.12 or later on Node 22), as Vite 7 does:
+[`real-time-lighting/examples/`](real-time-lighting/examples/) is a two-lamp Three.js scene with a movable blocker and a leak you can plant, plus a headless check. It needs Node 20.x from 20.19, or Node 22.12 and newer, as Vite 7 does:
 
 ```bash
 cd real-time-lighting/examples
