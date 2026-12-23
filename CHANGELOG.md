@@ -7,6 +7,12 @@ and this skill adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-23
+
+### Added
+
+- The Real-time Lighting Lab opens on the skill's Spacesheep page (`space` in `spacesheep.yaml`).
+
 ## [1.2.1] - 2026-12-23
 
 ### Added
@@ -45,7 +51,8 @@ and this skill adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 - Per-lamp variety from a hash of each lamp's own name, and halos off before blaming the bake.
 - Export checks: material names against the last GLB, no bake-only nodes, PNG lightmaps, 4×4-aligned KTX2 direction maps.
 
-[unreleased]: https://github.com/jamescalam/skill-real-time-lighting/compare/v1.2.1...HEAD
+[unreleased]: https://github.com/jamescalam/skill-real-time-lighting/compare/v1.2.2...HEAD
+[1.2.2]: https://github.com/jamescalam/skill-real-time-lighting/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/jamescalam/skill-real-time-lighting/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/jamescalam/skill-real-time-lighting/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/jamescalam/skill-real-time-lighting/compare/v1.0.0...v1.1.0
