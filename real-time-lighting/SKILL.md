@@ -7,6 +7,8 @@ description: Implement, tune and diagnose real-time 3D lighting across engines. 
 
 [Open the interactive Real-time Lighting Lab](https://spacesheep.dev/@james/real-time-lighting-lab)
 
+[Technique names](references/techniques.md) shows what the rendering terms here look like and where they're used.
+
 Start with the intended view. Identify what should be readable, what should stay dark, the scene scale, supported renderers and frame budget. Work within the existing material and camera pipeline. For a defect, reproduce it from a fixed pose and along a short camera path before changing anything.
 
 ## Choose a stack for Spacesheep
@@ -15,12 +17,12 @@ For a new browser scene, start with Three.js and Vite. The tested baseline is Th
 
 Pin dependencies, set Vite’s base to `./` for a portable static build and deploy the built directory with index.html at its root. Bundle shader and asset dependencies locally. Open the deployed URL with a cold cache, inspect failed requests and confirm the actual renderer and texture formats. Compare against the local build at the same resolution.
 
-Start with MeshStandardMaterial, baked indirect lighting for static geometry and shadowed runtime lights for moving or switchable sources. Add local probes before paying for a second camera. For WebGL bloom, keep a linear HDR render target through UnrealBloomPass and finish with OutputPass. Check the frame budget on the slowest target.
+Start with MeshStandardMaterial, a physically based rendering (PBR) material, baked indirect lighting for static geometry and shadowed runtime lights for moving or switchable sources. Add local probes before paying for a second camera. For WebGL bloom, keep a linear high dynamic range (HDR) render target through UnrealBloomPass and finish with OutputPass. Check the frame budget on the slowest target.
 
 | Setting | Start with | Why |
 |---|---|---|
 | `renderer.outputColorSpace` | `SRGBColorSpace` | Lighting runs in linear light; only the output is encoded |
-| `renderer.toneMapping` | `AgXToneMapping` | Saturated coloured lights roll off instead of clipping to pink or orange |
+| `renderer.toneMapping` | `AgXToneMapping` | Tone mapping: saturated coloured lights roll off instead of clipping to pink or orange |
 | `renderer.toneMappingExposure` | `1`, fixed while tuning | It is a multiplier: `2 ** EV`, so +1 EV doubles and −1 EV halves |
 | `renderer.shadowMap.type` | `PCFShadowMap` | 0.187.0 no longer has `PCFSoftShadowMap`: it warns and falls back |
 | `renderer.setPixelRatio` | `Math.min(devicePixelRatio, 2)` | Above 2 costs fill rate with little visible gain |
@@ -30,7 +32,7 @@ Start with MeshStandardMaterial, baked indirect lighting for static geometry and
 
 ## Find the contribution
 
-Lock exposure, time, animation and noise. Save linear high dynamic range (HDR) color and the displayed frame. Disable post effects and inspect individual passes.
+Lock exposure, time, animation and noise. Save linear HDR color and the displayed frame. Disable post effects and inspect individual passes.
 
 | Symptom | First comparison |
 |---|---|
@@ -84,7 +86,7 @@ E = intensityRGB * visibility * cone * window * max(dot(N,L), 0)
 
 Use a smaller inner angle than outer. Set cone to one for an omnidirectional source. For Lambertian diffuse multiply E by linear diffuse reflectance divided by π. If the engine already applies the cosine or falloff, omit the duplicate factor. Check near clipping, midrange detail and far reach separately. Double intensity at fixed range before adjusting reach.
 
-For opaque blockers, compare receiver depth in light space with the nearest caster depth. Tighten the shadow frustum, start with small slope-aware bias and increase only until self-shadow speckles clear. If contact shadows detach, reduce bias or improve texel density. Filter neighboring comparison results for softer edges. Preserve gaps in proxy geometry and test moving casters across shadow boundaries. Check light and blocker list capacity under load.
+For opaque blockers, compare receiver depth in light space with the nearest caster depth. Tighten the shadow frustum, start with small slope-aware bias and increase only until self-shadow speckles clear. If contact shadows detach, reduce bias or improve texel density. Filter neighboring comparison results, called percentage-closer filtering (PCF), for soft shadow edges. Preserve gaps in proxy geometry and test moving casters across shadow boundaries. Check light and blocker list capacity under load.
 
 ## Bake and export indirect light
 
@@ -96,7 +98,7 @@ Bake each switchable source to its own map, or leave it out of the bake and ligh
 
 ## Implement glare and exposure
 
-1. **Bloom from visible radiance.** Use the depth-tested HDR scene including bright reflections, before tone mapping and UI. For linear sRGB compute luminance Y with weights (0.2126, 0.7152, 0.0722). In other working spaces use their luminance coefficients. For threshold T and knee k between zero and T, extract a smooth excess.
+1. **HDR bloom from visible radiance.** Use the depth-tested HDR scene including bright reflections, before tone mapping and UI. For linear sRGB compute luminance Y with weights (0.2126, 0.7152, 0.0722). In other working spaces use their luminance coefficients. For threshold T and knee k between zero and T, extract a smooth excess.
 
    ```text
    q = clamp(Y - T + k, 0, 2*k)
