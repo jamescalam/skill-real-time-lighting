@@ -90,7 +90,7 @@ For opaque blockers, compare receiver depth in light space with the nearest cast
 
 ## Light each material its own way
 
-When a lamp, engine or torch moves through a scene, each thing it passes answers differently. Keep one list of lights and let every effect read it. [The material guide](references/materials.md) has the causes, short code for WebGL 2 and WebGPU, mistakes and a check for each. Its short code has been drawn on WebGL 2 and WebGPU in software; nothing is timed yet.
+When a lamp, engine or torch moves through a scene, each thing it passes answers differently. Keep one list of lights and let every effect read it. [The material guide](references/materials.md) has the causes, short code for WebGL 2 and WebGPU, mistakes and a check for each. Its short code has been drawn on WebGL 2 and WebGPU in software. Nothing is timed yet, compared with photos or tried in a full game.
 
 | Material | What the light does | Start with |
 |---|---|---|
@@ -128,6 +128,8 @@ Bake each switchable source to its own map, or leave it out of the bake and ligh
 3. **Exposure over time.** Meter scene luminance before glare and UI. Trim extreme histogram tails, bound the target in stops and approach it using `EV += (targetEV - EV) * (1 - exp(-dt/tau))`. Use seconds and positive time constants. Tune response to bright and dark transitions independently. Log exposure at entry, during recovery and after settling. Offer reduced glare for comfort.
 
    Exposure as a multiplier is `2 ** EV`: positive EV brightens. Cap the highest EV, so a scene with every source off stays dark instead of being lifted into grey. Exposure scales what's lit and can't create light: doubling it brightens a lit midtone on screen while the linear capture stays the same. Read the meter from a small, downsampled target every few frames; reading the full frame back each frame stalls the GPU.
+
+For fog with shape, light shafts through openings and rain, follow [the fog, shafts and rain recipes](references/fog-shafts-rain.md).
 
 ## Implement reflections and refraction
 

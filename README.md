@@ -32,7 +32,7 @@ npx playwright-core install chromium    # once, for the check
 npm run check                           # darkness, additivity, shadow, exposure, cost
 ```
 
-[What a moving light does to each material](real-time-lighting/references/materials.md) covers ten of them, with sources. Two more references hold worked detail: [a dark station with emergency fixtures](real-time-lighting/references/station-example.md) and [investigating a frame hitch](real-time-lighting/references/frame-hitch.md).
+[What a moving light does to each material](real-time-lighting/references/materials.md) covers ten of them, with sources. [Fog with shape, light shafts and rain](real-time-lighting/references/fog-shafts-rain.md) has recipes from a racing game, with what was timed and what wasn't. Two more references hold worked detail: [a dark station with emergency fixtures](real-time-lighting/references/station-example.md) and [investigating a frame hitch](real-time-lighting/references/frame-hitch.md).
 
 ## Install
 

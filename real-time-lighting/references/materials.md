@@ -2,7 +2,7 @@
 
 For a lamp, engine, torch or flare that moves through a scene. What you'd see, why, and how to draw it in Three.js 0.187.0.
 
-**How far to trust this.** What light does comes from the linked sources. Each material's short code has been drawn in a small test scene at 1280 × 720, with the light off, on and moved 1 m, on WebGL 2 and WebGPU. The two versions of the shared functions match to within 0.02%. `mlGlow` came within 5% of a slow, exact sum in every case we tried, with `g` up to 0.8. **It was all drawn in software, not on a graphics card, and nothing is timed.** [What was drawn](#what-was-drawn) lists the rest. "By eye" marks a starting value nobody measured.
+**How far to trust this.** What light does comes from the linked sources. Each material's short code has been drawn in a small test scene at 1280 × 720, with the light off, on and moved 1 m, on WebGL 2 and WebGPU. The two versions of the shared functions match to within 0.02%. `mlGlow` came within 5% of a slow, exact sum in every case we tried, with `g` up to 0.8. **It was all drawn in software, not on a graphics card, and nothing is timed.** The pictures haven't been compared with photos by a reviewer, or tried in a full game. [What was drawn](#what-was-drawn) lists the rest. "By eye" marks a starting value nobody measured.
 
 [Before you start](#before-you-start) · [Dry rock and concrete](#dry-rock-and-concrete) · [Wet ground and puddles](#wet-ground-and-puddles) · [Paint and carbon](#paint-and-carbon) · [Water's surface](#waters-surface) · [Inside water](#inside-water) · [Foam](#foam) · [Fog and mist](#fog-and-mist) · [Spray and single drops](#spray-and-single-drops) · [Rain](#rain) · [Drops on the lens](#drops-on-the-lens) · [What was drawn](#what-was-drawn) · [Not backed up](#not-backed-up)
 
@@ -306,6 +306,8 @@ In TSL: `lights.glow(cameraPosition, rayDirection, dist, vec3(sigma), vec3(sigma
 - **Shadows and banks in the fog:** multiply a shadow test and the fog's thickness in at each of `mlGlow`'s points.
 - **Many lights:** light a coarse 3D grid in front of the camera once, then read it for every pixel, mist and spray alike. [Assassin's Creed 4](https://www.advances.realtimerendering.com/s2014/wronski/bwronski_volumetric_fog_siggraph2014.pdf) used 160 × 90 × 64 cells.
 - **A closer match to real fog:** the [fog formula from NVIDIA](https://research.nvidia.com/labs/rtr/approximate-mie/publications/approximate-mie.pdf) takes the drop size instead of `g`.
+
+**Fog with banks and gaps, light shafts and heavy rain** have [their own recipes](fog-shafts-rain.md), from a real game, with some measured costs.
 
 **Three.js's own `VolumeNodeMaterial`** (WebGPURenderer) walks a box of fog with your real lights and shadows. From its source: it has no direction (`g` is 0), ignores directional lights, and only lit fog hides what's behind. Keep scene fog for that part.
 
