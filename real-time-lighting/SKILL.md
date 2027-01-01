@@ -90,7 +90,7 @@ For opaque blockers, compare receiver depth in light space with the nearest cast
 
 ## Light each material its own way
 
-When a lamp, engine or torch moves through a scene, each thing it passes answers differently. Keep one list of lights and let every effect read it. [The material guide](references/materials.md) has the causes, short code for WebGL 2 and WebGPU, mistakes and a check for each. Its code compiles but hasn't been drawn or timed yet.
+When a lamp, engine or torch moves through a scene, each thing it passes answers differently. Keep one list of lights and let every effect read it. [The material guide](references/materials.md) has the causes, short code for WebGL 2 and WebGPU, mistakes and a check for each. Its short code has been drawn on WebGL 2 and WebGPU in software; nothing is timed yet.
 
 | Material | What the light does | Start with |
 |---|---|---|

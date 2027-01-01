@@ -2,13 +2,14 @@
 // The same functions as material-light.glsl.js, which explains them. When to use each: ../references/materials.md
 //   const lights = createMaterialLights()
 //   lights.set(0, engine.position, 0.3, engineColor)      // every frame; black when the engine is off
+//   visible: your shadow test, (P, light's place) => 1 where the light reaches P, 0 behind a wall
 //   material.colorNode = lights.glow(cameraPosition, rayDirection, distance, sigmaS, sigmaT, 0.8, 0.5)
 import {Vector3, Vector4} from 'three/webgpu'
 import {Fn, Loop, atan, clamp, dot, exp, float, int, max, mix, normalize, sqrt, tan, uniform, uniformArray, vec3} from 'three/tsl'
 
 const PI = Math.PI
 
-export function createMaterialLights({max: count = 4, range = 40, steps = 6} = {}) {
+export function createMaterialLights({max: count = 4, range = 40, steps = 6, visible = () => float(1)} = {}) {
   const positions = Array.from({length: count}, () => new Vector4(0, 0, 0, 0.1))
   const colors = Array.from({length: count}, () => new Vector3()) // all black: nothing glows until set
   const uPos = uniformArray(positions, 'vec4'), uColor = uniformArray(colors, 'vec3'), uRange = uniform(range)
@@ -29,7 +30,7 @@ export function createMaterialLights({max: count = 4, range = 40, steps = 6} = {
 
   const irradiance = Fn(([P, N]) => each((at, r, color) => {
     const v = at.sub(P).toVar(), d2 = dot(v, v).toVar()
-    return color.mul(falloff(d2, r)).mul(max(dot(N, v).div(sqrt(max(d2, 1e-6))), 0))
+    return color.mul(falloff(d2, r).mul(visible(P, at))).mul(max(dot(N, v).div(sqrt(max(d2, 1e-6))), 0))
   }))
 
   const specular = Fn(([P, N, V, roughness, f0]) => {
@@ -44,13 +45,13 @@ export function createMaterialLights({max: count = 4, range = 40, steps = 6} = {
       const gv = nl.mul(sqrt(nv.mul(nv).mul(a2.oneMinus()).add(a2))), gl = nv.mul(sqrt(nl.mul(nl).mul(a2.oneMinus()).add(a2)))
       const vis = float(0.5).div(max(gv.add(gl), 1e-4))
       const F = f0.add(f0.oneMinus().mul(dot(V, H).saturate().oneMinus().pow(5)))
-      return color.mul(falloff(d2, r)).mul(nl.mul(D).mul(vis).mul(F))
+      return color.mul(falloff(d2, r).mul(visible(P, at))).mul(nl.mul(D).mul(vis).mul(F))
     })
   })
 
   const scatterAt = Fn(([P, V, g]) => each((at, r, color) => {
     const v = P.sub(at).toVar(), d2 = max(dot(v, v), 1e-6).toVar()
-    return color.mul(falloff(d2, r)).mul(phase(dot(v.div(sqrt(d2)), V), g))
+    return color.mul(falloff(d2, r).mul(visible(P, at))).mul(phase(dot(v.div(sqrt(d2)), V), g))
   }))
 
   const glowFast = Fn(([ro, rd, dist, sigmaS, sigmaT]) => each((at, r, color) => {
@@ -66,8 +67,8 @@ export function createMaterialLights({max: count = 4, range = 40, steps = 6} = {
     Loop({start: int(0), end: int(steps), type: 'int', condition: '<', name: 'k'}, ({k}) => {
       const x = float(k).add(jitter).div(steps).toVar() // squared below: more points on the eye's side
       const t = clamp(b.add(h.mul(tan(mix(a0, a1, x.mul(x))))), 0, dist).toVar()
-      const u = ro.add(rd.mul(t)).sub(at).toVar(), d2 = max(dot(u, u), 1e-6).toVar(), d = sqrt(d2).toVar()
-      part.addAssign(exp(sigmaT.negate().mul(t.add(d))).mul(phase(dot(u.div(d), rd.negate()), g).mul(window(d2)).mul(x).mul(2)))
+      const p = ro.add(rd.mul(t)).toVar(), u = p.sub(at).toVar(), d2 = max(dot(u, u), 1e-6).toVar(), d = sqrt(d2).toVar()
+      part.addAssign(exp(sigmaT.negate().mul(t.add(d))).mul(phase(dot(u.div(d), rd.negate()), g).mul(window(d2)).mul(x).mul(2).mul(visible(p, at))))
     })
     return color.mul(sigmaS).mul(part).mul(a1.sub(a0).div(h.mul(steps)))
   }))

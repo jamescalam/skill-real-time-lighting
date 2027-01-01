@@ -2,9 +2,9 @@
 
 For a lamp, engine, torch or flare that moves through a scene. What you'd see, why, and how to draw it in Three.js 0.187.0.
 
-**How far to trust this.** What light does comes from the linked sources. The shared functions compile for WebGL 2 and WebGPU, and so do the shaders in the snippets. `mlGlow` came within 5% of a slow, exact sum in every case we tried, with `g` up to 0.8. **Nothing here has been drawn on a screen or timed yet.** "By eye" marks a starting value nobody measured.
+**How far to trust this.** What light does comes from the linked sources. Each material's short code has been drawn in a small test scene at 1280 × 720, with the light off, on and moved 1 m, on WebGL 2 and WebGPU. The two versions of the shared functions match to within 0.002%. `mlGlow` came within 5% of a slow, exact sum in every case we tried, with `g` up to 0.8. **It was all drawn in software, not on a graphics card, and nothing is timed.** [What was drawn](#what-was-drawn) lists the rest. "By eye" marks a starting value nobody measured.
 
-[Before you start](#before-you-start) · [Dry rock and concrete](#dry-rock-and-concrete) · [Wet ground and puddles](#wet-ground-and-puddles) · [Paint and carbon](#paint-and-carbon) · [Water's surface](#waters-surface) · [Inside water](#inside-water) · [Foam](#foam) · [Fog and mist](#fog-and-mist) · [Spray and single drops](#spray-and-single-drops) · [Rain](#rain) · [Drops on the lens](#drops-on-the-lens) · [Not backed up](#not-backed-up)
+[Before you start](#before-you-start) · [Dry rock and concrete](#dry-rock-and-concrete) · [Wet ground and puddles](#wet-ground-and-puddles) · [Paint and carbon](#paint-and-carbon) · [Water's surface](#waters-surface) · [Inside water](#inside-water) · [Foam](#foam) · [Fog and mist](#fog-and-mist) · [Spray and single drops](#spray-and-single-drops) · [Rain](#rain) · [Drops on the lens](#drops-on-the-lens) · [What was drawn](#what-was-drawn) · [Not backed up](#not-backed-up)
 
 ## Before you start
 
@@ -26,12 +26,20 @@ In the snippets, `P` is the point, `N` its normal and `V` the direction to the e
 
 - **Light off:** the brightest linear pixel it adds is 0.
 - **Light moved 1 m:** every effect moves with it in the same frame.
-- **Light behind a wall:** nothing glows in front. The shared functions have no shadows, so multiply in your own test, or keep `range` short.
+- **Light behind a wall:** nothing glows in front. The shared functions let light through walls until you give them a test: see below.
+
+```glsl
+// Before MATERIAL_LIGHT_GLSL. insideShadow is yours: 1 where light L reaches P, 0 behind a wall.
+float insideShadow(vec3 P, vec3 L);
+#define ML_VISIBLE(P, i) insideShadow(P, mlPos[i].xyz)
+```
+
+With the TSL version, pass it in: `createMaterialLights({visible: (P, L) => insideShadow(P, L)})`. `mlGlowFast` can't use it, as it takes no steps.
 
 **Two traps in Three.js itself** (read in its source, 0.187.0):
 
 - A point light's brightness is capped only within about 10 cm, at 100 times its strength at 1 m. One that skims a wall burns a white spot. Keep it at least its own radius away.
-- A `PointLight` has no size. On a smooth surface its highlight is a dot, however big the flame is. Reflect the flame itself: see [puddles](#wet-ground-and-puddles).
+- A `PointLight` has no size. On a smooth surface its highlight is a dot, however big the flame is. In our puddle that dot was far smaller than the flame's true reflection, and about 600 times as bright. Reflect the flame itself: see [puddles](#wet-ground-and-puddles).
 
 ## Dry rock and concrete
 
@@ -103,11 +111,11 @@ road.normalNode = normalize(mix(materialNormal, normalViewGeometry, pool))
 - **Using `clearcoat` as the water film.** Three.js fixes its straight-down reflection at 4%; water's is 2%.
 - **Drying evenly.** The shine [goes before the dark does](https://seblagarde.wordpress.com/2012/12/10/observe-rainy-world/), and puddles last.
 
-**Check:** at a low angle, a lamp gives a long streak on the road and a compact image in the puddle. From straight above, both nearly go.
+**Check:** at a low angle, a lamp gives a long streak on the road and a compact image in the puddle. From straight above, the streak shrinks to a round spot and the puddle's image is dimmer, but still there.
 
 ## Paint and carbon
 
-**You see** two things at once on paint: a small sharp highlight on the lacquer, and a wide soft one from the colour below. On carbon, the weave's squares swap between light and dark as the light passes.
+**You see** two things at once on paint: a small sharp highlight on the lacquer, and a wide soft one in the paint's colour, with a pale halo where they meet. On carbon, the weave's squares swap between light and dark as the light passes.
 
 **Why:** clear lacquer sits [over a second layer](https://google.github.io/filament/Filament.md.html#materialsystem/clearcoatmodel). Carbon's threads are fine cylinders, so each bundle throws a streak across its own direction, and neighbouring bundles point different ways.
 
@@ -117,7 +125,7 @@ const carbon = new THREE.MeshPhysicalMaterial({color: 0x0b0b0c, metalness: 0, ro
   anisotropy: 0.7, anisotropyMap: weave, clearcoat: 1, clearcoatRoughness: 0.05})   // values by eye
 ```
 
-`weave` holds each bundle's direction in red and green, and its strength in blue. The node materials take the same settings.
+`weave` holds the direction **across** each bundle's threads in red and green, and its strength in blue. Three.js stretches the highlight along that direction, and a thread's streak runs across it. With the thread's own direction there, the wrong squares light up. The node materials take the same settings.
 
 | | How |
 |---|---|
@@ -130,7 +138,7 @@ const carbon = new THREE.MeshPhysicalMaterial({color: 0x0b0b0c, metalness: 0, ro
 - **The weave's normal map on the lacquer.** Lacquer is smooth: leave `clearcoatNormalMap` empty, apart from ripples in the finish.
 - **Nothing to reflect.** In a dark scene lacquer shows only the light's dot. Give it a probe or a reflected flame.
 
-**Check:** circle the light round the hull. The sharp highlight keeps the light's colour, the soft one takes the paint's, and they part on curves. On carbon, the squares swap once per quarter turn.
+**Check:** circle the light round the hull. The sharp highlight keeps the light's colour, the soft one takes the paint's, and they part on curves. On carbon, the squares swap once per quarter turn, and threads lying sideways are the bright ones when the light is above.
 
 ## Water's surface
 
@@ -156,7 +164,7 @@ const streak = lights.specular(positionWorld, N, V, 0.41, 0.02)             // W
 const body = lights.irradiance(positionWorld, N).mul(waterColor).mul(F.oneMinus()).div(Math.PI)
 ```
 
-Start `waterColor` near (0.005, 0.03, 0.035), by eye: deep water sends little back.
+Start `waterColor` near (0.001, 0.006, 0.015), by eye: deep water sends little back. Five times that drew a neon green patch under an orange lamp.
 
 **Full:** ripples in the normal close up, turning into roughness far away, plus a mirrored picture of the flame. Take off the slopes your normal map already shows, or you count them twice. In [the Atlas ocean talk](https://gpuopen.com/gdc-presentations/2019/gdc-2019-agtd6-interactive-water-simulation-in-atlas.pdf), roughness comes from the slopes' statistics, separately along and across the wind.
 
@@ -220,11 +228,12 @@ Unreal's [Single Layer Water](https://dev.epicgames.com/documentation/en-us/unre
 **Mistakes**
 
 - **One see-through level for the whole wave.** Clearness follows the metres of water along your line of sight.
+- **No bending on WebGPU.** `viewportSafeUV` copies the depth buffer. If you draw into a render target whose depth texture is `FloatType`, the copy fails with an error about formats and the ripples vanish. Leave the depth texture's type alone.
 - **Nearer things smeared into the water.** Reject shifted samples nearer than the surface.
 - **Fading the lamp but not its glow's path.** Light is absorbed from lamp to water *and* from water to eye. `mlGlow` counts both.
 - **Seeing out from below at any angle.** Past [about 48°](https://oceanopticsbook.info/view/surfaces) from straight up, the surface is a full mirror.
 
-**Check:** put a white light behind water 0.5, 2 and 8 m thick. It goes sharp and nearly white, then soft and green, then glow only. Red must fade first at every step.
+**Check:** put a white light behind water 0.5, 2 and 8 m thick. With the strengths above, the lamp is pale green, then clearly green in a wide glow, then a small green dot in a green glow. By 30 m both are gone. Red must fade first at every step. The lamp itself never blurs here: only the glow round it is soft.
 
 ## Foam
 
@@ -265,7 +274,10 @@ In TSL: `mix(color, lights.irradiance(P, N).mul(0.55 / Math.PI), coverage)`.
 **Full:** `mlGlow` adds direction. `g` near 0.8 is a common choice for fog, by eye.
 
 ```glsl
-// Full-screen pass. toPoint: from the eye to the solid thing at this pixel, from the depth texture.
+// Full-screen pass, drawn with the scene's own camera: with another one, cameraPosition is wrong.
+// toPoint: from the eye to the solid thing at this pixel. pInv: projectionMatrixInverse, cw: the camera's matrixWorld.
+vec4 eye = pInv * vec4(vec3(vUv, texture2D(tDepth, vUv).r) * 2.0 - 1.0, 1.0);
+vec3 toPoint = mat3(cw) * (eye.xyz / eye.w);
 float dist = min(length(toPoint), 300.0);
 vec3 fog = mlGlow(cameraPosition, normalize(toPoint), dist, vec3(sigma), vec3(sigma), 0.8, 0.5);
 color = color * exp(-sigma * dist) + skyInFog * (1.0 - exp(-sigma * dist)) + fog;
@@ -340,7 +352,9 @@ At 9 m/s and 1/60 s that's 15 cm. A 2 mm drop is then only about 1% solid, so on
 | Cheap | Instanced streaks, coloured by `mlScatterAt(P, V, 0.7)`, with a faint sky colour |
 | Full | The same, plus mist for far rain ([fog](#fog-and-mist)), splashes lit as spray, and [wet ground](#wet-ground-and-puddles) |
 
-Light streaks in the vertex shader, once per drop. Real streaks also [vary along their length](https://history.siggraph.org/?p=113590) as the drop wobbles. A noise texture can stand in for that.
+**True strength is very faint.** When we drew it, a 60-strength lamp lit streaks you could hardly see at an exposure that suited the lamp. Multiply the streaks' light by about 8, by eye, and call it a choice.
+
+Light streaks in the vertex shader, once per drop. A streak thinner than a pixel should fade by its width in pixels, not stay one pixel wide at full strength. Real streaks also [vary along their length](https://history.siggraph.org/?p=113590) as the drop wobbles. A noise texture can stand in for that.
 
 **Mistakes**
 
@@ -364,12 +378,17 @@ vec2 q = (uv - centre) * vec2(aspect, 1.0) / radius;
 float r2 = dot(q, q);
 if (r2 < 1.0) {
   vec2 from = centre - q * (0.25 + 0.25 * r2) / vec2(aspect, 1.0);      // flipped, and wider near the rim
-  vec3 inside = textureLod(tScene, clamp(from, 0.0, 1.0), 4.0).rgb;     // a blurred level: needs mipmaps
+  vec3 inside = vec3(0.0);
+  for (int i = 0; i < 16; i++) {                                         // a round blur: one sample makes a flame blocky
+    float turn = 2.4 * float(i), wide = 0.045 * sqrt((float(i) + 0.5) / 16.0);
+    vec2 spot = from + wide * vec2(cos(turn) / aspect, sin(turn));
+    inside += textureLod(tScene, clamp(spot, 0.0, 1.0), 3.0).rgb / 16.0;  // a blurred level: needs mipmaps
+  }
   color = mix(color, inside * (1.0 - 0.5 * r2 * r2), smoothstep(1.0, 0.7, r2));
 }
 ```
 
-In TSL, read the scene with `texture(sceneTexture, from).level(4)`. The flip comes from [the optics](https://tympanus.net/codrops/2015/11/04/rain-water-effect-experiments/); the other numbers are by eye.
+In TSL, read the scene with `texture(sceneTexture, spot).level(3)`, in the same loop. The flip comes from [the optics](https://tympanus.net/codrops/2015/11/04/rain-water-effect-experiments/); the other numbers are by eye.
 
 | | How |
 |---|---|
@@ -384,6 +403,25 @@ In TSL, read the scene with `texture(sceneTexture, from).level(4)`. The flip com
 - **Applied after tone mapping.** The flame inside is already clipped, so it can't shine.
 
 **Check:** move a lamp from left to right. Its image in each drop moves right to left.
+
+## What was drawn
+
+Three.js 0.187.0, in Chromium's software renderer. Every check listed in this guide passed for what's in the second column, after the fixes now in the text.
+
+| Material | Drawn on WebGL 2 and WebGPU | Not drawn |
+|---|---|---|
+| Rock | `diffuseRoughness`, normal map; shadow on WebGL 2 only | |
+| Wet ground | The cheap version | Every picture of the flame |
+| Paint, carbon | Both materials | Reflection probe |
+| Water's surface | One highlight, ripples in the normal | Roughness from a real sea's statistics |
+| Inside water | Thin wave; lamp under water on WebGL 2 only | Brighter wave tops |
+| Foam | The cheap version | Bubble normals, torn edges |
+| Fog | `mlGlow`, a shadow test | Uneven fog, 3D grid, `VolumeNodeMaterial` |
+| Spray | Puffs lit by direction | Shaded far side, large clear drops |
+| Rain | Lit streaks | Mist, splashes |
+| Lens drops | Bent, blurred picture | Lights just outside the frame |
+
+The WebGPU drawings had fewer checks: light off, light moved, and most materials' main one. The wall check was run only on rock, water, fog, spray and rain.
 
 ## Not backed up
 

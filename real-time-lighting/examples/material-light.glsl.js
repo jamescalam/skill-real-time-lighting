@@ -28,6 +28,10 @@ export const MATERIAL_LIGHT_GLSL = /* glsl */`
 uniform vec4 mlPos[ML_LIGHTS];   // xyz: place, w: radius of the glowing part
 uniform vec3 mlColor[ML_LIGHTS];
 uniform float mlRange;           // metres; light reaches zero here
+// Your shadow test, if you have one: 1 where light i reaches P, 0 behind a wall. Define it before this code.
+#ifndef ML_VISIBLE
+#define ML_VISIBLE(P, i) 1.0
+#endif
 
 float mlSat(float x) { return clamp(x, 0.0, 1.0); }
 float mlWindow(float d2) { float q = d2 / (mlRange * mlRange); q = mlSat(1.0 - q * q); return q * q; }
@@ -40,7 +44,7 @@ vec3 mlIrradiance(vec3 P, vec3 N) {
   for (int i = 0; i < ML_LIGHTS; i++) {
     vec3 v = vec3(mlPos[i]) - P;
     float d2 = dot(v, v);
-    E += mlColor[i] * (mlFalloff(d2, mlPos[i].w) * max(dot(N, v) / sqrt(max(d2, 1e-6)), 0.0));
+    E += mlColor[i] * (ML_VISIBLE(P, i) * mlFalloff(d2, mlPos[i].w) * max(dot(N, v) / sqrt(max(d2, 1e-6)), 0.0));
   }
   return E;
 }
@@ -60,7 +64,7 @@ vec3 mlSpecular(vec3 P, vec3 N, vec3 V, float roughness, float f0) {
     float D = w2 / (ML_PI * q * q) * (a2 / w2);      // ...and a dimmer one
     float vis = 0.5 / max(nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2), 1e-4);
     float F = f0 + (1.0 - f0) * pow(1.0 - mlSat(dot(V, H)), 5.0);
-    sum += mlColor[i] * (mlFalloff(d2, mlPos[i].w) * nl * D * vis * F);
+    sum += mlColor[i] * (ML_VISIBLE(P, i) * mlFalloff(d2, mlPos[i].w) * nl * D * vis * F);
   }
   return sum;
 }
@@ -77,7 +81,7 @@ vec3 mlScatterAt(vec3 P, vec3 V, float g) {
   for (int i = 0; i < ML_LIGHTS; i++) {
     vec3 v = P - vec3(mlPos[i]);
     float d2 = max(dot(v, v), 1e-6);
-    sum += mlColor[i] * (mlFalloff(d2, mlPos[i].w) * mlPhase(dot(v / sqrt(d2), V), g));
+    sum += mlColor[i] * (ML_VISIBLE(P, i) * mlFalloff(d2, mlPos[i].w) * mlPhase(dot(v / sqrt(d2), V), g));
   }
   return sum;
 }
@@ -111,7 +115,7 @@ vec3 mlGlow(vec3 ro, vec3 rd, float dist, vec3 sigmaS, vec3 sigmaT, float g, flo
       float t = clamp(b + h * tan(mix(a0, a1, x * x)), 0.0, dist);
       vec3 p = ro + rd * t, u = p - c;
       float d2 = max(dot(u, u), 1e-6), d = sqrt(d2);
-      part += exp(-sigmaT * (t + d)) * (2.0 * x * mlPhase(dot(u / d, -rd), g) * mlWindow(d2));
+      part += exp(-sigmaT * (t + d)) * (ML_VISIBLE(p, i) * 2.0 * x * mlPhase(dot(u / d, -rd), g) * mlWindow(d2));
     }
     sum += mlColor[i] * sigmaS * part * ((a1 - a0) / (h * float(ML_STEPS)));
   }
