@@ -4,6 +4,8 @@ For a lamp, engine, torch or flare that moves through a scene. What you'd see, w
 
 **How far to trust this.** What light does comes from the linked sources. Each material's short code has been drawn in a small test scene at 1280 × 720, with the light off, on and moved 1 m, on WebGL 2 and WebGPU. The two versions of the shared functions match to within 0.02%. `mlGlow` came within 5% of a slow, exact sum in every case we tried, with `g` up to 0.8. **It was all drawn in software, not on a graphics card, and nothing is timed.** The pictures haven't been compared with photos by a reviewer, or tried in a full game. [What was drawn](#what-was-drawn) lists the rest. "By eye" marks a starting value nobody measured.
 
+**"From a game"** marks a lesson from Kinetik, a browser racing game with its own version of these lights. Each one says what isn't proven. No reviewer has passed them.
+
 [Before you start](#before-you-start) · [Dry rock and concrete](#dry-rock-and-concrete) · [Wet ground and puddles](#wet-ground-and-puddles) · [Paint and carbon](#paint-and-carbon) · [Water's surface](#waters-surface) · [Inside water](#inside-water) · [Foam](#foam) · [Fog and mist](#fog-and-mist) · [Spray and single drops](#spray-and-single-drops) · [Rain](#rain) · [Drops on the lens](#drops-on-the-lens) · [What was drawn](#what-was-drawn) · [Not backed up](#not-backed-up)
 
 ## Before you start
@@ -147,6 +149,12 @@ const carbon = new THREE.MeshPhysicalMaterial({color: 0x0b0b0c, metalness: 0, ro
 - **Painted metal set to `metalness: 1`.** Light meets the paint, not the steel. Keep 0, except for bare metal and metal flakes.
 - **The weave's normal map on the lacquer.** Lacquer is smooth: leave `clearcoatNormalMap` empty, apart from ripples in the finish.
 - **Nothing to reflect.** In a dark scene lacquer shows only the light's dot. Give it a probe or a reflected flame.
+
+**From a game: turn the light down on paint of its own colour.** Blue engine light on a bright blue ship turned the paint neon. Every ship's hull took 18% of the engines' light, and the blue one now takes 6%, by eye. At full boost it still reads as its own blue.
+
+- **How:** scale only what this lamp adds on that material. Turning the lamp itself down dims it everywhere.
+- **If you patch the shader,** put the scale in the material's `customProgramCacheKey`, or pass it as a uniform. Otherwise Three.js can reuse one ship's shader, with its scale, for another.
+- **Not proven:** judged on one blue ship under one blue light. Other colours, and its look in motion, weren't checked.
 
 **Check:** circle the light round the hull. The sharp highlight keeps the light's colour, the soft one takes the paint's, and they part on curves. On carbon, the squares swap once per quarter turn, and threads lying sideways are the bright ones when the light is above.
 
@@ -307,6 +315,18 @@ In TSL: `lights.glow(cameraPosition, rayDirection, dist, vec3(sigma), vec3(sigma
 - **Many lights:** light a coarse 3D grid in front of the camera once, then read it for every pixel, mist and spray alike. [Assassin's Creed 4](https://www.advances.realtimerendering.com/s2014/wronski/bwronski_volumetric_fog_siggraph2014.pdf) used 160 × 90 × 64 cells.
 - **A closer match to real fog:** the [fog formula from NVIDIA](https://research.nvidia.com/labs/rtr/approximate-mie/publications/approximate-mie.pdf) takes the drop size instead of `g`.
 
+**From a game: fade a lamp's glow when it passes close to the camera.** With a rival's engine 8.5 m away, you look along the inside of its glow, and blue haze filled the side of the picture. Now the glow is whole from 14 m away and gone at 6 m. Keep a second list for the fog, so the lamp still lights the road and the water at full strength:
+
+```js
+// fogLights: a second createMaterialLights list, read only by the fog shader
+const t = THREE.MathUtils.smoothstep(camera.position.distanceTo(engine.position), 6, 14)
+fogLights.set(0, engine.position, 0.3, engineColor, 60 * power * t)
+```
+
+- **Leave the player's own engine out.** A chase camera always sits close to it, so its glow would be dim all the time.
+- **Fit 6 and 14 to your glow's reach.** The game's reaches 14 m.
+- **Not proven:** compared at one moment, in stills on WebGPU and WebGL 2. Nobody has checked how the fade looks as a rival passes, or timed it. The snippet is the same idea for this guide's list, not the game's code, and hasn't been drawn.
+
 **Fog with banks and gaps, light shafts and heavy rain** have [their own recipes](fog-shafts-rain.md), from a real game, with some measured costs.
 
 **Three.js's own `VolumeNodeMaterial`** (WebGPURenderer) walks a box of fog with your real lights and shadows. From its source: it has no direction (`g` is 0), ignores directional lights, and only lit fog hides what's behind. Keep scene fog for that part.
@@ -369,6 +389,14 @@ At 9 m/s and 1/60 s that's 15 cm. A 2 mm drop is then only about 1% solid, so on
 |---|---|
 | Cheap | Instanced streaks, coloured by `mlScatterAt(P, V, 0.7)`, with a faint sky colour |
 | Full | The same, plus mist for far rain ([fog](#fog-and-mist)), splashes lit as spray, and [wet ground](#wet-ground-and-puddles) |
+
+**From a game: work it out once per drop.** Kinetik's vertex shader adds the engines' colour to each drop, on top of the rain's usual colour:
+
+- **Reach:** 15 m, fading smoothly to nothing. Farther away, rain looks as it did before.
+- **Direction:** up to 4 times brighter with the engine straight behind the drop, which keeps the colour close to the engines.
+- **Strength:** set by eye, like the reach.
+- **Cost:** 26,000 drops and up to 4 engines, at 1080p on an NVIDIA card. Frames took 6.8 and 8.6 ms before, and 6.6 and 7.1 ms after. That's too uneven to give a cost, but shows no slowdown.
+- **Not proven:** it draws on WebGPU and WebGL 2, but only 12 frames of a film were looked at, not the motion. Other cards weren't timed.
 
 **True strength is very faint.** When we drew it, a 60-strength lamp lit streaks you could hardly see at an exposure that suited the lamp. Multiply the streaks' light by about 8, by eye, and call it a choice.
 
