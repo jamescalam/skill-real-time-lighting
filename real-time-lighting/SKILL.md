@@ -88,6 +88,23 @@ Use a smaller inner angle than outer. Set cone to one for an omnidirectional sou
 
 For opaque blockers, compare receiver depth in light space with the nearest caster depth. Tighten the shadow frustum, start with small slope-aware bias and increase only until self-shadow speckles clear. If contact shadows detach, reduce bias or improve texel density. Filter neighboring comparison results, called percentage-closer filtering (PCF), for soft shadow edges. Preserve gaps in proxy geometry and test moving casters across shadow boundaries. Check light and blocker list capacity under load.
 
+## Light each material its own way
+
+When a lamp, engine or torch moves through a scene, each thing it passes answers differently. Keep one list of lights and let every effect read it. [The material guide](references/materials.md) has the causes, short code for WebGL 2 and WebGPU, mistakes and a check for each. Its short code has been drawn on WebGL 2 and WebGPU in software. Nothing is timed yet, compared with photos or tried in a full game.
+
+| Material | What the light does | Start with |
+|---|---|---|
+| [Rock, concrete](references/materials.md#dry-rock-and-concrete) | Broad soft pool, long shadows from bumps | Rough material, normal map |
+| [Wet ground, puddles](references/materials.md#wet-ground-and-puddles) | Darker ground, long streaks, a mirror in puddles | Lower colour and roughness; flatten puddles and mirror the flame |
+| [Paint, carbon](references/materials.md#paint-and-carbon) | Sharp highlight over a soft one | `clearcoat`, plus `anisotropy` for carbon |
+| [Water's surface](references/materials.md#waters-surface) | Broken path of glints towards you | Highlight with roughness from the wind |
+| [Inside water](references/materials.md#inside-water) | Soft glow, red fades first | Fade by metres of water, glow in thin waves |
+| [Foam](references/materials.md#foam) | Matt white in the light's colour | Albedo 0.55 at most, mixed by coverage |
+| [Fog, mist](references/materials.md#fog-and-mist) | A ball of light, strongest facing you | One sum per light, stopped at scene depth |
+| [Spray, drops](references/materials.md#spray-and-single-drops) | Blazes when lit from behind | Light by direction, never a fixed white |
+| [Rain](references/materials.md#rain) | Streaks show only near the light | Length from speed, longer is fainter |
+| [Lens drops](references/materials.md#drops-on-the-lens) | Upside-down, blurred picture | Bend the HDR picture, before bloom |
+
 ## Bake and export indirect light
 
 Separate static receivers from moving objects. Bake indirect light alone when runtime lights supply direct illumination. Give static surfaces non-overlapping lightmap UVs with padding that survives mip reduction. Use irradiance probes for moving receivers and sample both sides of thin partitions to detect leakage.
@@ -111,6 +128,8 @@ Bake each switchable source to its own map, or leave it out of the bake and ligh
 3. **Exposure over time.** Meter scene luminance before glare and UI. Trim extreme histogram tails, bound the target in stops and approach it using `EV += (targetEV - EV) * (1 - exp(-dt/tau))`. Use seconds and positive time constants. Tune response to bright and dark transitions independently. Log exposure at entry, during recovery and after settling. Offer reduced glare for comfort.
 
    Exposure as a multiplier is `2 ** EV`: positive EV brightens. Cap the highest EV, so a scene with every source off stays dark instead of being lifted into grey. Exposure scales what's lit and can't create light: doubling it brightens a lit midtone on screen while the linear capture stays the same. Read the meter from a small, downsampled target every few frames; reading the full frame back each frame stalls the GPU.
+
+For fog with shape, light shafts through openings and rain, follow [the fog, shafts and rain recipes](references/fog-shafts-rain.md).
 
 ## Implement reflections and refraction
 

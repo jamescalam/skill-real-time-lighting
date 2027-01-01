@@ -7,6 +7,14 @@ and this skill adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 ## [Unreleased]
 
+## [1.3.0] - 2027-01-01
+
+### Added
+
+- What a moving light does to ten materials, from dry rock to drops on a lens: causes with sources, a cheap and a full way, mistakes and a check for each (`references/materials.md`), with a table in the skill. The short code was drawn on WebGL 2 and WebGPU in software, not timed.
+- `examples/material-light.glsl.js` and `material-light.tsl.js`: one list of moving lights for your own water, fog, spray and rain shaders, on WebGL 2 and WebGPU, with a place for your own shadow test.
+- Recipes for fog with shape, light shafts and rain, from a browser racing game (`references/fog-shafts-rain.md`). Fog costs are one run per place; light shafts have no measured cost.
+
 ## [1.2.4] - 2026-12-28
 
 ### Added

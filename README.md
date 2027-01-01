@@ -12,6 +12,7 @@ An agent skill for implementing, tuning and diagnosing real-time 3D lighting in 
 | Find the contribution | Switches every source off and judges the brightest linear pixel; checks that sources add up; names each Three.js switch |
 | Get materials right | Colour spaces per map, plausible albedo, emissive that lights nothing, lightmap UV channel |
 | Build light and shadow together | Picks light types, matches emitters to their light, gives a finite-range spot formula, tunes shadow bias and texel density |
+| Light each material its own way | What a moving light does to rock, wet ground, paint, water, foam, fog, spray, rain and lens drops, with short Three.js code |
 | Bake and export indirect light | Separates static from moving, checks lightmap UVs and probes, runs a low-sample bake, compares compressed maps with lossless ones |
 | Implement glare and exposure | Soft-knee bloom from HDR, lens flare that respects occlusion, exposure that adapts over time and can't light the dark |
 | Fit the frame budget | Shadowed light count, static shadow updates, recompiles when lights toggle, resolution, draw calls |
@@ -31,7 +32,7 @@ npx playwright-core install chromium    # once, for the check
 npm run check                           # darkness, additivity, shadow, exposure, cost
 ```
 
-Two references hold worked detail: [a dark station with emergency fixtures](real-time-lighting/references/station-example.md) and [investigating a frame hitch](real-time-lighting/references/frame-hitch.md).
+[What a moving light does to each material](real-time-lighting/references/materials.md) covers ten of them, with sources. [Fog with shape, light shafts and rain](real-time-lighting/references/fog-shafts-rain.md) has recipes from a racing game, with what was timed and what wasn't. Two more references hold worked detail: [a dark station with emergency fixtures](real-time-lighting/references/station-example.md) and [investigating a frame hitch](real-time-lighting/references/frame-hitch.md).
 
 ## Install
 
