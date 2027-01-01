@@ -5,7 +5,7 @@
 //   visible: your shadow test, (P, light's place) => 1 where the light reaches P, 0 behind a wall
 //   material.colorNode = lights.glow(cameraPosition, rayDirection, distance, sigmaS, sigmaT, 0.8, 0.5)
 import {Vector3, Vector4} from 'three/webgpu'
-import {Fn, Loop, atan, clamp, dot, exp, float, int, max, mix, normalize, sqrt, tan, uniform, uniformArray, vec3} from 'three/tsl'
+import {Fn, Loop, atan, clamp, dot, exp, float, int, length, max, mix, normalize, reflect, smoothstep, sqrt, step, tan, uniform, uniformArray, vec3} from 'three/tsl'
 
 const PI = Math.PI
 
@@ -49,6 +49,16 @@ export function createMaterialLights({max: count = 4, range = 40, steps = 6, vis
     })
   })
 
+  const mirror = Fn(([P, N, V, f0, blur]) => {
+    const R = reflect(V.negate(), N).toVar()
+    return each((at, r, color) => {
+      const v = at.sub(P).toVar(), b = dot(v, R).toVar(), miss = length(v.sub(R.mul(b))).toVar()
+      const e = blur.mul(max(b, 0)).add(1e-5).toVar()
+      const seen = step(0, b).mul(smoothstep(r.sub(e), r.add(e), miss).oneMinus()).div(r.mul(r).add(e.mul(e).mul(0.2)).mul(PI))
+      return color.mul(visible(P, at).mul(window(dot(v, v))).mul(seen))
+    }).mul(f0.add(f0.oneMinus().mul(dot(N, V).saturate().oneMinus().pow(5))))
+  })
+
   const scatterAt = Fn(([P, V, g]) => each((at, r, color) => {
     const v = P.sub(at).toVar(), d2 = max(dot(v, v), 1e-6).toVar()
     return color.mul(falloff(d2, r).mul(visible(P, at))).mul(phase(dot(v.div(sqrt(d2)), V), g))
@@ -79,7 +89,7 @@ export function createMaterialLights({max: count = 4, range = 40, steps = 6, vis
   // Plain numbers are fine as arguments: they become nodes here.
   const nodes = (f) => (...args) => f(...args.map((a) => typeof a === 'number' ? float(a) : a))
   return {
-    irradiance: nodes(irradiance), specular: nodes(specular), scatterAt: nodes(scatterAt),
+    irradiance: nodes(irradiance), specular: nodes(specular), mirror: nodes(mirror), scatterAt: nodes(scatterAt),
     glowFast: nodes(glowFast), glow: nodes(glow), thinGlow: nodes(thinGlow),
     set(i, position, radius, color, strength = 1) {
       positions[i].set(position.x, position.y, position.z, radius)

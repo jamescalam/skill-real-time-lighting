@@ -2,7 +2,7 @@
 
 For a lamp, engine, torch or flare that moves through a scene. What you'd see, why, and how to draw it in Three.js 0.187.0.
 
-**How far to trust this.** What light does comes from the linked sources. Each material's short code has been drawn in a small test scene at 1280 × 720, with the light off, on and moved 1 m, on WebGL 2 and WebGPU. The two versions of the shared functions match to within 0.002%. `mlGlow` came within 5% of a slow, exact sum in every case we tried, with `g` up to 0.8. **It was all drawn in software, not on a graphics card, and nothing is timed.** [What was drawn](#what-was-drawn) lists the rest. "By eye" marks a starting value nobody measured.
+**How far to trust this.** What light does comes from the linked sources. Each material's short code has been drawn in a small test scene at 1280 × 720, with the light off, on and moved 1 m, on WebGL 2 and WebGPU. The two versions of the shared functions match to within 0.02%. `mlGlow` came within 5% of a slow, exact sum in every case we tried, with `g` up to 0.8. **It was all drawn in software, not on a graphics card, and nothing is timed.** [What was drawn](#what-was-drawn) lists the rest. "By eye" marks a starting value nobody measured.
 
 [Before you start](#before-you-start) · [Dry rock and concrete](#dry-rock-and-concrete) · [Wet ground and puddles](#wet-ground-and-puddles) · [Paint and carbon](#paint-and-carbon) · [Water's surface](#waters-surface) · [Inside water](#inside-water) · [Foam](#foam) · [Fog and mist](#fog-and-mist) · [Spray and single drops](#spray-and-single-drops) · [Rain](#rain) · [Drops on the lens](#drops-on-the-lens) · [What was drawn](#what-was-drawn) · [Not backed up](#not-backed-up)
 
@@ -10,7 +10,7 @@ For a lamp, engine, torch or flare that moves through a scene. What you'd see, w
 
 1. **Keep one list of lights.** Each has a place, a radius, a colour and a strength. The visible flame, the Three.js light and every shader below read the same entry, so one switch turns it all off.
 2. **Let Three.js light solid things.** A `PointLight` or `SpotLight` already handles rock, road, paint and carbon. Change its `intensity`, not `visible`: a changed light count compiles shaders again.
-3. **Use the shared functions for the rest:** water, fog, spray and rain. Copy [`material-light.glsl.js`](../examples/material-light.glsl.js) for `WebGLRenderer`, or [`material-light.tsl.js`](../examples/material-light.tsl.js) for `WebGPURenderer` (WebGPU, or its WebGL 2 fallback). Three.js's shader language, TSL, needs the second.
+3. **Use the shared functions for the rest:** puddles, water, fog, spray and rain. Copy [`material-light.glsl.js`](../examples/material-light.glsl.js) for `WebGLRenderer`, or [`material-light.tsl.js`](../examples/material-light.tsl.js) for `WebGPURenderer` (WebGPU, or its WebGL 2 fallback). Three.js's shader language, TSL, needs the second.
 
 ```js
 import {createMaterialLights, MATERIAL_LIGHT_GLSL} from './material-light.glsl.js'
@@ -39,7 +39,7 @@ With the TSL version, pass it in: `createMaterialLights({visible: (P, L) => insi
 **Two traps in Three.js itself** (read in its source, 0.187.0):
 
 - A point light's brightness is capped only within about 10 cm, at 100 times its strength at 1 m. One that skims a wall burns a white spot. Keep it at least its own radius away.
-- A `PointLight` has no size. On a smooth surface its highlight is a dot, however big the flame is. In our puddle that dot was far smaller than the flame's true reflection, and about 600 times as bright. Reflect the flame itself: see [puddles](#wet-ground-and-puddles).
+- A `PointLight` has no size. On a smooth surface its highlight is a dot, however big the flame is. In our puddle that dot was far smaller than the flame's true reflection, and about 600 times as bright. Reflect the flame itself with `mlMirror`: see [puddles](#wet-ground-and-puddles).
 
 ## Dry rock and concrete
 
@@ -77,9 +77,9 @@ const rock = new THREE.MeshPhysicalMaterial({color: 0x6b665f, roughness: 0.95, d
 **Cheap:** change the material's own numbers, as in [Lagarde's wet surfaces](https://seblagarde.wordpress.com/2013/04/14/water-drop-3b-physically-based-wet-surfaces/). Porous things go down to 0.2 of their colour. In a puddle the normal flattens and the roughness drops.
 
 ```js
-// WebGLRenderer. road has a map; puddleMap is white where water stands; uWet = {value: 0 to 1}
+// WebGLRenderer. lights is the shared list; road has a map; puddleMap is white where water stands; uWet = {value: 0 to 1}
 road.onBeforeCompile = (s) => {
-  Object.assign(s.uniforms, {uWet, tPuddle: {value: puddleMap}})
+  Object.assign(s.uniforms, lights.uniforms, {uWet, tPuddle: {value: puddleMap}})
   s.fragmentShader = s.fragmentShader
     .replace('#include <common>', `#include <common>\nuniform float uWet; uniform sampler2D tPuddle;\n${MATERIAL_LIGHT_GLSL}`)
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -87,18 +87,27 @@ road.onBeforeCompile = (s) => {
       diffuseColor.rgb = mlWetAlbedo(diffuseColor.rgb, porous, uWet);
       roughnessFactor = mix(mlWetRoughness(roughnessFactor, porous, uWet), 0.05, pool);
       normal = normalize(mix(normal, nonPerturbedNormal, pool));`)
+    .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      vec3 toEye = (vec4(vViewPosition, 0.0) * viewMatrix).xyz, N = (vec4(normal, 0.0) * viewMatrix).xyz;  // world space
+      reflectedLight.directSpecular *= 1.0 - pool;                                             // out: the PointLight's dot
+      totalEmissiveRadiance += pool * mlMirror(cameraPosition - toEye, N, normalize(toEye), 0.02, 0.002);  // in: the flame`)
 }
 ```
 
 ```js
-// WebGPURenderer. road is a MeshStandardNodeMaterial, wet = uniform(0)
+// WebGPURenderer. road is a MeshPhysicalNodeMaterial, wet = uniform(0)
 const porous = porosity(materialRoughness, materialMetalness), pool = texture(puddleMap).r.mul(wet)
 road.colorNode = vec4(wetAlbedo(materialColor.rgb, porous, wet), 1)
 road.roughnessNode = mix(wetRoughness(materialRoughness, porous, wet), 0.05, pool)
 road.normalNode = normalize(mix(materialNormal, normalViewGeometry, pool))
+road.specularIntensityNode = pool.oneMinus()                                          // out: the PointLight's dot
+const V = cameraPosition.sub(positionWorld).normalize()
+road.emissiveNode = lights.mirror(positionWorld, normalWorld, V, 0.02, 0.002).mul(pool)   // in: the flame
 ```
 
-**Full:** add a picture of the flame.
+`mlMirror` bounces the line of sight off the water and tests it against the lamp's ball. It costs no extra pass. It shows only the lamps in your list, as balls: no walls, sky or flame shape. The puddle loses every other light's highlight too, so put each lamp you want to see there in the list.
+
+**Full:** reflect the whole scene.
 
 - **Flat puddles:** a planar reflection.
 - **Uneven wet road:** screen-space reflections, blurred by roughness.
@@ -107,11 +116,12 @@ road.normalNode = normalize(mix(materialNormal, normalViewGeometry, pool))
 **Mistakes**
 
 - **The same darkening on everything.** Lagarde points this out in many games. Metal and smooth paint keep their colour.
+- **The `PointLight`'s own highlight left in the puddle.** It draws a thin, far too bright spike where the flame's picture should be.
 - **Roughness 0 everywhere.** The road turns to glass and the streaks vanish. Streaks need some roughness.
 - **Using `clearcoat` as the water film.** Three.js fixes its straight-down reflection at 4%; water's is 2%.
 - **Drying evenly.** The shine [goes before the dark does](https://seblagarde.wordpress.com/2012/12/10/observe-rainy-world/), and puddles last.
 
-**Check:** at a low angle, a lamp gives a long streak on the road and a compact image in the puddle. From straight above, the streak shrinks to a round spot and the puddle's image is dimmer, but still there.
+**Check:** at a low angle, a lamp gives a long streak on the road and, in the puddle, a picture as far below the water as the lamp is above it, about as big as the lamp. From straight above, the streak shrinks to a round spot and the puddle's image is dimmer, but still there.
 
 ## Paint and carbon
 
@@ -164,9 +174,15 @@ const streak = lights.specular(positionWorld, N, V, 0.41, 0.02)             // W
 const body = lights.irradiance(positionWorld, N).mul(waterColor).mul(F.oneMinus()).div(Math.PI)
 ```
 
+**Calm water:** use the flame's own picture in place of the streak, the same code as in a [puddle](#wet-ground-and-puddles). The ripples in `N` stretch it and break it up.
+
+```glsl
+vec3 picture = mlMirror(P, N, V, 0.02, 0.002);   // TSL: lights.mirror(positionWorld, N, V, 0.02, 0.002)
+```
+
 Start `waterColor` near (0.001, 0.006, 0.015), by eye: deep water sends little back. Five times that drew a neon green patch under an orange lamp.
 
-**Full:** ripples in the normal close up, turning into roughness far away, plus a mirrored picture of the flame. Take off the slopes your normal map already shows, or you count them twice. In [the Atlas ocean talk](https://gpuopen.com/gdc-presentations/2019/gdc-2019-agtd6-interactive-water-simulation-in-atlas.pdf), roughness comes from the slopes' statistics, separately along and across the wind.
+**Full:** ripples in the normal close up, turning into roughness far away, plus a mirrored picture of the scene. Take off the slopes your normal map already shows, or you count them twice. In [the Atlas ocean talk](https://gpuopen.com/gdc-presentations/2019/gdc-2019-agtd6-interactive-water-simulation-in-atlas.pdf), roughness comes from the slopes' statistics, separately along and across the wind.
 
 **Mistakes**
 
@@ -174,7 +190,7 @@ Start `waterColor` near (0.001, 0.006, 0.015), by eye: deep water sends little b
 - **Reflection and body both at full strength.** They share the light: what isn't reflected goes in.
 - **A glow on the water with no light above it.** See the three checks.
 
-**Check:** lower the camera. The streak grows longer and brighter, and the body fades.
+**Check:** on calm water, the flame's picture sits as far below the surface as the flame is above it. On rough water, lower the camera: the streak grows longer and brighter, and the body fades.
 
 ## Inside water
 
@@ -372,37 +388,51 @@ Light streaks in the vertex shader, once per drop. A streak thinner than a pixel
 
 **Do it on the finished HDR picture, before bloom and tone mapping,** so a flame inside a drop can still bloom. The drop only bends light: it adds none.
 
+Two steps, because the picture and the drop's own rim are out of focus by the same amount. First draw the drops sharp, into their own half-size HDR picture with mipmaps, cleared to 0:
+
 ```glsl
-// centre and radius in screen heights; q runs from -1 to 1 across the drop
-vec2 q = (uv - centre) * vec2(aspect, 1.0) / radius;
+// for each drop: centre in uv, radius in screen heights; q runs from about -1 to 1 across it
+vec2 q = (uv - centre) * vec2(aspect, 1.0) / radius, seed = centre * 40.0;
+q += 0.15 * sin(2.1 * q.yx + seed) + 0.04 * sin(4.7 * q.yx + seed.yx);   // none is a circle, and no two are alike
 float r2 = dot(q, q);
 if (r2 < 1.0) {
-  vec2 from = centre - q * (0.25 + 0.25 * r2) / vec2(aspect, 1.0);      // flipped, and wider near the rim
-  vec3 inside = vec3(0.0);
-  for (int i = 0; i < 16; i++) {                                         // a round blur: one sample makes a flame blocky
-    float turn = 2.4 * float(i), wide = 0.045 * sqrt((float(i) + 0.5) / 16.0);
-    vec2 spot = from + wide * vec2(cos(turn) / aspect, sin(turn));
-    inside += textureLod(tScene, clamp(spot, 0.0, 1.0), 3.0).rgb / 16.0;  // a blurred level: needs mipmaps
-  }
-  color = mix(color, inside * (1.0 - 0.5 * r2 * r2), smoothstep(1.0, 0.7, r2));
+  vec2 from = centre - q * (0.25 + 0.25 * r2) / vec2(aspect, 1.0);       // flipped, and wider near the rim
+  vec3 inside = textureLod(tScene, clamp(from, 0.0, 1.0), 3.0).rgb;      // a blurred level: needs mipmaps
+  drops = mix(drops, vec4(inside * (1.0 - 0.5 * r2 * r2), 1.0), smoothstep(1.0, 0.8, r2));
 }
 ```
 
-In TSL, read the scene with `texture(sceneTexture, spot).level(3)`, in the same loop. The flip comes from [the optics](https://tympanus.net/codrops/2015/11/04/rain-water-effect-experiments/); the other numbers are by eye.
+Then blur that picture and lay it over the scene:
+
+```glsl
+vec4 blurred = vec4(0.0);
+float total = 0.0;
+for (int i = 0; i < 48; i++) {
+  float turn = 2.4 * float(i), t = (float(i) + 0.5) / 48.0, weight = exp(-5.0 * t);   // fades outwards, or a flame keeps a hard edge
+  vec2 spot = uv + 0.028 * sqrt(t) * vec2(cos(turn) / aspect, sin(turn));               // 2.8% of the screen's height
+  blurred += weight * textureLod(tDrops, spot, 2.0);
+  total += weight;
+}
+blurred /= total;
+color = color * (1.0 - blurred.a) + blurred.rgb;
+```
+
+In TSL, read both with `texture(dropsTexture, spot).level(2)`, and write the drops with `fragmentNode`, which keeps their alpha. The flip comes from [the optics](https://tympanus.net/codrops/2015/11/04/rain-water-effect-experiments/); the other numbers are by eye.
 
 | | How |
 |---|---|
-| Cheap | The lines above for a few drops, from a small texture of drop normals |
+| Cheap | The lines above for a few drops, and a smaller blur for drops a few pixels wide |
 | Full | The same, plus lights just outside the frame. Add each one's `mlColor`, blurred, at its flipped place in the drop |
 
 **Mistakes**
 
 - **A fixed white rim or sparkle.** The drop then looks lit from nowhere. In the dark, drops must be black.
-- **Sharp drops.** They look like stickers.
+- **Sharp drops.** They look like stickers, and perfect circles look like glass marbles. A flame is so bright that a plain blur still leaves it a hard edge: make the blur fade outwards.
+- **Blurring the scene inside the drop, not the drop.** Near the rim the picture is squeezed, so the flame smears into a crescent.
 - **The picture shifted but not flipped.** It reads as heat haze.
 - **Applied after tone mapping.** The flame inside is already clipped, so it can't shine.
 
-**Check:** move a lamp from left to right. Its image in each drop moves right to left.
+**Check:** move a lamp from left to right. Its image in each drop moves right to left. Enlarge a drop three times: neither its rim nor the flame inside has a hard edge.
 
 ## What was drawn
 
@@ -411,15 +441,15 @@ Three.js 0.187.0, in Chromium's software renderer. Every check listed in this gu
 | Material | Drawn on WebGL 2 and WebGPU | Not drawn |
 |---|---|---|
 | Rock | `diffuseRoughness`, normal map; shadow on WebGL 2 only | |
-| Wet ground | The cheap version | Every picture of the flame |
+| Wet ground | The cheap version, with the flame's picture in the puddle | Reflections of the whole scene |
 | Paint, carbon | Both materials | Reflection probe |
-| Water's surface | One highlight, ripples in the normal | Roughness from a real sea's statistics |
+| Water's surface | One highlight, ripples in the normal; the flame's picture on calm water | Roughness from a real sea's statistics |
 | Inside water | Thin wave; lamp under water on WebGL 2 only | Brighter wave tops |
 | Foam | The cheap version | Bubble normals, torn edges |
 | Fog | `mlGlow`, a shadow test | Uneven fog, 3D grid, `VolumeNodeMaterial` |
 | Spray | Puffs lit by direction | Shaded far side, large clear drops |
 | Rain | Lit streaks | Mist, splashes |
-| Lens drops | Bent, blurred picture | Lights just outside the frame |
+| Lens drops | Uneven drops, bent and blurred | Lights just outside the frame |
 
 The WebGPU drawings had fewer checks: light off, light moved, and most materials' main one. The wall check was run only on rock, water, fog, spray and rain.
 
@@ -427,7 +457,7 @@ The WebGPU drawings had fewer checks: light off, light moved, and most materials
 
 Left open on purpose. Measure these before you rely on them:
 
-- **Cost.** Nothing here is timed. `mlGlow` runs 4 lights × 6 points a pixel, so start it at half size or smaller.
+- **Cost.** Nothing here is timed. `mlGlow` runs 4 lights × 6 points a pixel, so start it at half size or smaller. The lens drops' blur reads 48 samples a pixel: run it only where there are drops.
 - **Carbon fibre.** We found no measured study of lacquered carbon weave. That section, its check included, is reasoned from threads and lacquer.
 - **Fog drops absorbing almost nothing,** and `g` near 0.8 for fog. Both are common practice, without a source we read.
 - **Scattering strengths for a wave, and water's body colour.** Ours are by eye.

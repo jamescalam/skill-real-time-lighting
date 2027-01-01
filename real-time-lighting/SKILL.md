@@ -95,7 +95,7 @@ When a lamp, engine or torch moves through a scene, each thing it passes answers
 | Material | What the light does | Start with |
 |---|---|---|
 | [Rock, concrete](references/materials.md#dry-rock-and-concrete) | Broad soft pool, long shadows from bumps | Rough material, normal map |
-| [Wet ground, puddles](references/materials.md#wet-ground-and-puddles) | Darker ground, long streaks, a mirror in puddles | Lower colour and roughness, flatten puddles |
+| [Wet ground, puddles](references/materials.md#wet-ground-and-puddles) | Darker ground, long streaks, a mirror in puddles | Lower colour and roughness; flatten puddles and mirror the flame |
 | [Paint, carbon](references/materials.md#paint-and-carbon) | Sharp highlight over a soft one | `clearcoat`, plus `anisotropy` for carbon |
 | [Water's surface](references/materials.md#waters-surface) | Broken path of glints towards you | Highlight with roughness from the wind |
 | [Inside water](references/materials.md#inside-water) | Soft glow, red fades first | Fade by metres of water, glow in thin waves |

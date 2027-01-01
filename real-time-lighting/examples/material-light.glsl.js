@@ -69,6 +69,20 @@ vec3 mlSpecular(vec3 P, vec3 N, vec3 V, float roughness, float f0) {
   return sum;
 }
 
+// The flame's own picture in still water: follow the line of sight off the surface and see if it meets the glowing ball.
+// Ripples in N break it up. blur: 0.002 for a mirror (about a pixel), 0.05 for a soft one. Use it in place of mlSpecular, never on top.
+vec3 mlMirror(vec3 P, vec3 N, vec3 V, float f0, float blur) {
+  vec3 sum = vec3(0.0), R = reflect(-V, N);
+  for (int i = 0; i < ML_LIGHTS; i++) {
+    vec3 v = vec3(mlPos[i]) - P;
+    float r = mlPos[i].w, b = dot(v, R), miss = length(v - R * b);   // how far the line passes from the middle
+    float e = blur * max(b, 0.0) + 1e-5;                             // soft edge, wider farther away
+    float seen = step(0.0, b) * (1.0 - smoothstep(r - e, r + e, miss)) / (ML_PI * (r * r + 0.2 * e * e));
+    sum += mlColor[i] * (ML_VISIBLE(P, i) * mlWindow(dot(v, v)) * seen);
+  }
+  return sum * (f0 + (1.0 - f0) * pow(1.0 - mlSat(dot(N, V)), 5.0));
+}
+
 // Share of light turned by an angle, per steradian (Henyey-Greenstein). c = 1: straight on, towards an eye facing the light.
 float mlPhase(float c, float g) {
   float q = max(1.0 + g * g - 2.0 * g * c, 1e-4);
