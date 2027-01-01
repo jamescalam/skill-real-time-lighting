@@ -7,6 +7,12 @@ and this skill adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 ## [Unreleased]
 
+## [1.4.0] - 2027-01-01
+
+### Added
+
+- Three lessons from a browser racing game in `references/materials.md`, each with what isn't proven: a lamp's colour in nearby rain, less of its light on paint of the same colour, and a fog glow that fades close to the camera. No reviewer has passed them.
+
 ## [1.3.0] - 2027-01-01
 
 ### Added

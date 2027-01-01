@@ -4,7 +4,7 @@ Recipes from the browser racing game Kinetik (three.js, WebGL2), seen from a cra
 
 **How far to trust this.** These are notes from building the game in December 2026, and its fog is still being reworked. The look hasn't been compared with photos. Each part says what was timed.
 
-For how a lamp lights fog and rain, with code, see [the material guide](materials.md#fog-and-mist).
+For how a lamp lights fog and rain, with code, see the material guide on [fog](materials.md#fog-and-mist) and [rain](materials.md#rain).
 
 ## Fog with shape
 
