@@ -7,6 +7,11 @@ and this skill adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 ## [Unreleased]
 
+### Added
+
+- What a moving light does to ten materials, from dry rock to drops on a lens: causes with sources, a cheap and a full way, mistakes and a check for each (`references/materials.md`), with a table in the skill. Not drawn or timed yet.
+- `examples/material-light.glsl.js` and `material-light.tsl.js`: one list of moving lights for your own water, fog, spray and rain shaders, on WebGL 2 and WebGPU.
+
 ## [1.2.4] - 2026-12-28
 
 ### Added
